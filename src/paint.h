@@ -50,7 +50,8 @@ void paintCard (Canvas& g, const Note& n, bool selected);
 void paintPin (Canvas& g, const Note& n);
 void paintTape (Canvas& g, const Note& t, bool selected);
 void paintString (Canvas& g, Point a, Point b, Colour c, uint32_t seed, bool live, float slack = 1);
-void paintTag (Canvas& g, const Board& board, const Yarn& y);
+// `taken`: labels already placed this paint, so they don't land on each other.
+void paintTag (Canvas& g, const Board& board, const Yarn& y, std::vector<Rect>& taken);
 void paintFrame (Canvas& g, Rect bounds, float thickness);
 
 uint32_t yarnSeed (const Yarn& y);

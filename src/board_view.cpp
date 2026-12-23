@@ -173,8 +173,9 @@ void BoardView::paint (Canvas& g)
             paintString (g, a->pin(), yarnEnd, yarnColour (lastYarnColour), 1, true);
     for (auto& n : board.notes)
         if (! n.tape) paintPin (g, n);
+    std::vector<Rect> labels;
     for (auto& y : board.yarns)
-        paintTag (g, board, y);
+        paintTag (g, board, y, labels);
     g.setTransform (screen);
 
     paintFrame (g, area, frame);

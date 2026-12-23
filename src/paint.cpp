@@ -46,16 +46,16 @@ namespace
     }
 
     // Where a string's label goes: the middle, or slid along the string to the
-    // nearest spot no card covers. Nothing when the whole string is under paper.
-    std::optional<Rect> tagSpot (const Board& board, const Yarn& y, float width)
+    // nearest spot no card and no other label covers. Nothing when there's no such spot.
+    std::optional<Rect> tagSpot (const Board& board, const Yarn& y, float width, const std::vector<Rect>& taken)
     {
         const auto sag = Sag::between (board.find (y.from)->pin(), board.find (y.to)->pin(), y.slack);
-        for (float t : { 0.5f, 0.42f, 0.58f, 0.34f, 0.66f, 0.26f, 0.74f, 0.18f, 0.82f })
+        for (float t : { 0.5f, 0.42f, 0.58f, 0.34f, 0.66f, 0.26f, 0.74f, 0.18f, 0.82f, 0.12f, 0.88f })
         {
             const auto p = sag.at (t);
             const Rect tag { p.x - width * 0.5f, p.y - 10, width, 20 };
-            if (std::none_of (board.notes.begin(), board.notes.end(),
-                              [&] (const Note& n) { return n.bounds().intersects (tag); }))
+            if (std::none_of (board.notes.begin(), board.notes.end(), [&] (const Note& n) { return n.bounds().intersects (tag); })
+                && std::none_of (taken.begin(), taken.end(), [&] (const Rect& r) { return r.expanded (2).intersects (tag); }))
                 return tag;
         }
         return std::nullopt;
@@ -473,15 +473,16 @@ void paintString (Canvas& g, Point a, Point b, Colour col, uint32_t seed, bool l
     }
 }
 
-void paintTag (Canvas& g, const Board& board, const Yarn& y)
+void paintTag (Canvas& g, const Board& board, const Yarn& y, std::vector<Rect>& taken)
 {
     if (y.label.empty() || board.find (y.from) == nullptr || board.find (y.to) == nullptr) return;
 
     const auto font = fonts::body (12);
-    const auto spot = tagSpot (board, y, graphics::textWidth (y.label, font) + 14);
+    const auto spot = tagSpot (board, y, graphics::textWidth (y.label, font) + 14, taken);
     if (! spot) return;
 
     const auto tag = *spot;
+    taken.push_back (tag);
     g.fillRounded (tag.translated (1, 2), 3, palette::black.withAlpha (0.2f));
     g.fillRounded (tag, 3, palette::cream);
     g.strokeRounded (tag, 3, yarnColour (y.colour).darker (y.colour == L"white" ? 0.6f : 0.0f), 1);
