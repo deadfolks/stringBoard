@@ -18,6 +18,7 @@ when it saves, so you can add your own.
 | double-click the cork (or press N) | pin a note |
 | drag pictures in from Explorer (or right-click > add photo, or P) | pin them as photos |
 | right-click a card > tape a label on (or right-click the cork, or T) | stick on a strip of tape and write on it |
+| right-click a card > draw on it | circle things in marker (right-click while drawing for colours; Esc when done) |
 | double-click a note (or pick it and press Enter) | edit it |
 | drag a note's pin onto another note | tie a string |
 | click a string | pick it (double-click to label it) |
@@ -43,6 +44,10 @@ Files that aren't pictures become a note linking to them.
 Tape is torn off the roll and stuck on crooked, written on in marker. Tape
 that overlaps a card is stuck to it and moves with it; drag it off onto the
 cork and it's loose. Unpinning a card takes its tape with it.
+
+Any card can be drawn on with a marker: red, yellow (a highlighter),
+green, blue, black or white, all a little see-through so the picture shows
+under the ink. Each line is one undo; "wipe the drawing" clears the card.
 
 ## Where boards live
 
@@ -86,7 +91,9 @@ window. A JSON file that isn't a board opens read-only and is never written to.
   `yellow`, `red`, `lavender` and `green`. Leave out `x`/`y` and the note gets
   dealt onto a grid. `photo` is optional: a picture file, relative to the
   board's folder (or a full path), and `photoSize` (`small`, `medium` or
-  `large`) is how big it shows, small if left out.
+  `large`) is how big it shows, small if left out. `ink` is what's been drawn
+  on it: a list of `{ "colour": "red", "points": "x,y x,y ..." }`, the points
+  as fractions of the picture (or of the card, without one).
 - **tapes**: `text` is what's written on it. Colours are `masking` (the
   default), `white`, `yellow`, `red`, `lavender` and `green`. `on` is the id of
   the note it's stuck to (optional).

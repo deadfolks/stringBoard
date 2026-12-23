@@ -31,6 +31,14 @@ namespace fonts
 Colour cardColour (const std::wstring& name);
 Colour yarnColour (const std::wstring& name);
 Colour tapeColour (const std::wstring& name);
+Colour inkColour (const std::wstring& name);   // marker colours, a little see-through
+
+// What ink points are fractions of: the picture, or the whole card without one
+// (in the card's own straight frame, board units).
+Rect inkFrame (const Note& n);
+inline constexpr float markerWidth = 6.5f;   // a sharpie, at the card's own size
+// A board point in the card's own frame, its tilt undone.
+Point straightened (const Note& n, Point board);
 
 std::wstring linkLabel (const std::wstring& link);   // short form shown on the card
 

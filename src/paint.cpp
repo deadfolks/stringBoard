@@ -81,6 +81,18 @@ Colour yarnColour (const std::wstring& name)
     return Colour::argb (0xffb01e10);
 }
 
+Colour inkColour (const std::wstring& name)
+{
+    // see-through enough that the picture shows under it, not so much it looks faint
+    constexpr float alpha = 0.78f;
+    if (name == L"yellow") return Colour::argb (0xfff2e600).withAlpha (0.6f);    // a highlighter is thinner ink
+    if (name == L"green")  return Colour::argb (0xff1f9e3a).withAlpha (alpha);
+    if (name == L"blue")   return Colour::argb (0xff2456d6).withAlpha (alpha);
+    if (name == L"black")  return Colour::argb (0xff151515).withAlpha (alpha);
+    if (name == L"white")  return Colour::argb (0xfff7f7f2).withAlpha (alpha);
+    return Colour::argb (0xffe0141a).withAlpha (alpha);
+}
+
 Colour tapeColour (const std::wstring& name)
 {
     if (name == L"white")    return Colour::argb (0xfff4f1ea);
@@ -178,6 +190,19 @@ void layoutNote (Note& n)
 void layoutAll (Board& b)
 {
     for (auto& n : b.notes) layoutNote (n);
+}
+
+Rect inkFrame (const Note& n)
+{
+    return n.photoBox.w > 0 ? n.photoBox.translated (n.pos.x, n.pos.y) : n.bounds();
+}
+
+Point straightened (const Note& n, Point board)
+{
+    const auto c = n.bounds().centre();
+    const float a = -tilt (n), s = std::sin (a), k = std::cos (a);
+    const auto d = board - c;
+    return c + Point { d.x * k - d.y * s, d.x * s + d.y * k };
 }
 
 // Cork is pressed granules of mixed sizes, each sitting a little higher or
@@ -327,6 +352,17 @@ void paintCard (Canvas& g, const Note& n, bool selected)
     for (size_t i = 0; i < n.linkRows.size(); ++i)
         g.text (L"\u2197 " + linkLabel (n.links[i]), fonts::body (12.5f), palette::link,
                 n.linkRows[i].translated (r.x, r.y), Align::centreLeft);
+
+    // marker on top of everything on the card
+    const auto frame = inkFrame (n);
+    for (auto& line : n.ink)
+    {
+        std::vector<Point> points;
+        points.reserve (line.points.size());
+        for (auto& p : line.points)
+            points.push_back ({ frame.x + p.x * frame.w, frame.y + p.y * frame.h });
+        g.strokeLines (points, inkColour (line.colour), markerWidth);
+    }
 
     g.setTransform (outer);
 }

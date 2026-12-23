@@ -295,6 +295,29 @@ static ComPtr<ID2D1PathGeometry> polygon (const std::vector<Point>& points)
     return path;
 }
 
+void Canvas::strokeLines (const std::vector<Point>& points, Colour c, float width)
+{
+    if (points.empty()) return;
+    if (points.size() == 1)
+    {
+        fillEllipse ({ points[0].x - width * 0.5f, points[0].y - width * 0.5f, width, width }, c);
+        return;
+    }
+
+    // through the midpoints, each point a control point: a hand-drawn line without the corners
+    ComPtr<ID2D1PathGeometry> path;
+    ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED (graphics::d2d().CreatePathGeometry (&path)) || FAILED (path->Open (&sink)))
+        return;
+    sink->BeginFigure (pointF (points[0]), D2D1_FIGURE_BEGIN_HOLLOW);
+    for (size_t i = 1; i + 1 < points.size(); ++i)
+        sink->AddQuadraticBezier (D2D1::QuadraticBezierSegment (pointF (points[i]), pointF ((points[i] + points[i + 1]) * 0.5f)));
+    sink->AddLine (pointF (points.back()));
+    sink->EndFigure (D2D1_FIGURE_END_OPEN);
+    sink->Close();
+    rt.DrawGeometry (path.Get(), brush (c), width, roundStroke.Get());
+}
+
 void Canvas::fillPolygon (const std::vector<Point>& points, Colour c)
 {
     if (auto path = polygon (points)) rt.FillGeometry (path.Get(), brush (c));

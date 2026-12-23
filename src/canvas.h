@@ -75,6 +75,7 @@ public:
     void line (Point a, Point b, Colour c, float width);
     void strokeSag (const Sag& s, Colour c, float width);   // round ends
     void fillPolygon (const std::vector<Point>& points, Colour c);
+    void strokeLines (const std::vector<Point>& points, Colour c, float width);   // round ends and corners, smoothed
     void strokePolygon (const std::vector<Point>& points, Colour c, float width);
 
     void text (const std::wstring& s, Font f, Colour c, Rect r, Align align);   // one line, ... when too long

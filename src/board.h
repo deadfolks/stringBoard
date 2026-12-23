@@ -14,6 +14,15 @@ inline const std::vector<std::wstring> cardColourNames { L"paper", L"yellow", L"
 inline const std::vector<std::wstring> yarnColourNames { L"red", L"yellow", L"lavender", L"green", L"black", L"white" };
 inline const std::vector<std::wstring> photoSizeNames { L"small", L"medium", L"large" };
 inline const std::vector<std::wstring> tapeColourNames { L"masking", L"white", L"yellow", L"red", L"lavender", L"green" };
+inline const std::vector<std::wstring> inkColourNames { L"red", L"yellow", L"green", L"blue", L"black", L"white" };
+
+// One marker line drawn on a card. Points are fractions of the card's picture
+// (or of the card, without one), so the drawing stays put when it's resized.
+struct Ink
+{
+    std::wstring colour = L"red";
+    std::vector<Point> points;
+};
 
 struct Note
 {
@@ -21,6 +30,7 @@ struct Note
     std::vector<std::wstring> links;
     std::wstring photo;  // a picture on the card, as the file has it: relative to the board's folder, or a full path
     std::wstring photoSize = L"small";   // small / medium / large
+    std::vector<Ink> ink;                // drawn on it with markers
     Point pos;      // top-left on the board
     json::Value extra;   // keys this version doesn't know, kept so saving doesn't lose them
 

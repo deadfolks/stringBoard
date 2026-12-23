@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 using str::narrow;
 using str::widen;
@@ -74,12 +76,47 @@ void Board::findPhotos (const std::filesystem::path& boardFolder)
     }
 }
 
+// Ink points as one short string, "x,y x,y ...", three decimals each: a drawn
+// line has hundreds of points, and a JSON list would put each on its own line.
+static std::string inkPointsText (const std::vector<Point>& points)
+{
+    std::string out;
+    char pair[48];
+    for (auto& p : points)
+    {
+        std::snprintf (pair, sizeof pair, "%s%.3f,%.3f", out.empty() ? "" : " ", p.x, p.y);
+        out += pair;
+    }
+    return out;
+}
+
+static std::vector<Point> inkPointsFrom (const std::string& text)
+{
+    std::vector<Point> points;
+    const char* s = text.c_str();
+    while (*s != 0)
+    {
+        char* end = nullptr;
+        const float x = std::strtof (s, &end);
+        if (end == s || *end != ',') break;
+        s = end + 1;
+        const float y = std::strtof (s, &end);
+        if (end == s) break;
+        points.push_back ({ x, y });
+        s = end;
+        while (*s == ' ') ++s;
+    }
+    return points;
+}
+
 // Written into each file as a key, so anyone editing it by hand can see the format.
 static const char* formatNote =
     "stringBoard v1. notes: id (unique, used by strings), title, text (free text, newlines ok), "
     "links (URLs or file paths), colour (paper/yellow/red/lavender/green), x/y (top-left on the board), "
     "photo optional (an image file, relative to this file's folder; the card shows it like a pinned photograph), "
-    "photoSize optional (small/medium/large, small if left out). "
+    "photoSize optional (small/medium/large, small if left out), "
+    "ink optional (marker lines drawn on it: colour red/yellow/green/blue/black/white, points = \"x,y x,y ...\" "
+    "as fractions of the picture, or of the card without one). "
     "tapes: id, text (what's written on it), colour (masking/white/yellow/red/lavender/green), "
     "on (the note it's stuck to, optional), x/y. "
     "strings: from/to = note ids, label optional, colour optional (red/yellow/lavender/green/black/white, "
@@ -95,7 +132,7 @@ static void keepUnknown (const json::Value& from, json::Value& to, std::initiali
 
 static const std::initializer_list<const char*> rootKeys { "board", "_format", "notes", "tapes", "strings" },
     tapeKeys { "id", "text", "colour", "on", "x", "y" },
-    noteKeys { "id", "title", "text", "links", "colour", "photo", "photoSize", "x", "y" },
+    noteKeys { "id", "title", "text", "links", "colour", "photo", "photoSize", "ink", "x", "y" },
     yarnKeys { "from", "to", "label", "colour" };
 
 json::Value Board::toJson() const
@@ -129,6 +166,18 @@ json::Value Board::toJson() const
         o.set ("colour", narrow (n.colour));
         if (! n.photo.empty()) o.set ("photo", narrow (n.photo));
         if (! n.photo.empty() && n.photoSize != L"small") o.set ("photoSize", narrow (n.photoSize));
+        if (! n.ink.empty())
+        {
+            auto lines = json::Value::array();
+            for (auto& line : n.ink)
+            {
+                auto l = json::Value::object();
+                l.set ("colour", narrow (line.colour));
+                l.set ("points", inkPointsText (line.points));
+                lines.push (std::move (l));
+            }
+            o.set ("ink", std::move (lines));
+        }
         o.set ("x", (int) std::lround (n.pos.x));
         o.set ("y", (int) std::lround (n.pos.y));
         keepUnknown (n.extra, o, noteKeys);
@@ -184,6 +233,16 @@ bool Board::fromJson (const json::Value& root)
         if (auto* c = o.find ("colour"); c != nullptr && c->isString())
             n.colour = widen (c->string);
         n.photo = widen (o.text ("photo"));
+        if (auto* lines = o.find ("ink"); lines != nullptr && lines->isArray())
+            for (auto& l : lines->items)
+            {
+                Ink line;
+                const auto colour = widen (l.text ("colour"));
+                if (std::find (inkColourNames.begin(), inkColourNames.end(), colour) != inkColourNames.end())
+                    line.colour = colour;
+                line.points = inkPointsFrom (l.text ("points"));
+                if (! line.points.empty()) n.ink.push_back (std::move (line));
+            }
         if (const auto size = widen (o.text ("photoSize"));
             std::find (photoSizeNames.begin(), photoSizeNames.end(), size) != photoSizeNames.end())
             n.photoSize = size;

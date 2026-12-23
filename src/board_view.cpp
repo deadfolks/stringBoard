@@ -56,6 +56,7 @@ void BoardView::load (const fs::path& file)
 {
     if (dirty) save();
 
+    inkingOn.clear();
     store.load (file, board);
     board.findPhotos (file.parent_path());
     photos::retryMissing();
@@ -243,6 +244,13 @@ void BoardView::mouseDown (Point p, bool rightButton)
     dragStart = p;
     moved = false;
 
+    if (! inkingOn.empty())
+    {
+        if (rightButton) { popup.open (inkMenu(), p, area); repaint(); return; }
+        if (inkAt (b)) return;
+        stopInking();    // clicked away from the card: done drawing, and the click does what it normally would
+    }
+
     if (rightButton) { showMenu (p, b); return; }
 
     if (auto* n = pinAt (b))
@@ -282,6 +290,20 @@ void BoardView::mouseDown (Point p, bool rightButton)
 void BoardView::mouseMove (Point p, bool leftHeld)
 {
     lastMouse = p;
+    if (leftHeld && drag == Drag::ink)
+    {
+        auto* n = board.find (inkingOn);
+        const auto b = toBoard (p);
+        if (n != nullptr && ! n->ink.empty() && b.distanceTo (lastInk) * scale > 1.5f)    // every 1.5 screen pixels
+        {
+            const auto box = inkFrame (*n);
+            const auto s = straightened (*n, b);
+            n->ink.back().points.push_back ({ (s.x - box.x) / box.w, (s.y - box.y) / box.h });
+            lastInk = b;
+            repaint();
+        }
+        return;
+    }
     if (leftHeld && drag != Drag::none)
     {
         if (p.distanceTo (dragStart) > 3) moved = true;
@@ -314,14 +336,18 @@ void BoardView::mouseMove (Point p, bool leftHeld)
     const auto b = toBoard (p);
     cursorId = IDC_ARROW;
     if (panel.isVisible() && panel.panelBounds().contains (p)) return;
-    if (pinAt (b) != nullptr)          cursorId = IDC_CROSS;
+    if (auto* inking = board.find (inkingOn); inking != nullptr && inking->bounds().expanded (30).contains (straightened (*inking, b)))
+        cursorId = IDC_CROSS;
+    else if (pinAt (b) != nullptr)     cursorId = IDC_CROSS;
     else if (auto* n = noteAt (b))     cursorId = linkAt (*n, b) >= 0 ? IDC_HAND : IDC_SIZEALL;
 }
 
 void BoardView::mouseUp (Point p)
 {
     const auto b = toBoard (p);
-    if (drag == Drag::yarn)
+    if (drag == Drag::ink)
+        changed();
+    else if (drag == Drag::yarn)
     {
         auto* target = cardAt (b);
         if (target == nullptr) target = pinAt (b);
@@ -379,7 +405,9 @@ bool BoardView::keyDown (unsigned vk, bool ctrl)
     {
         case VK_DELETE:
         case VK_BACK:   deleteSelected(); return true;
-        case VK_ESCAPE: closeInspector(); pick ({}); return true;
+        case VK_ESCAPE:
+            if (! inkingOn.empty()) { stopInking(); return true; }
+            closeInspector(); pick ({}); return true;
         case VK_RETURN:
             if (selectedNote.empty() && selectedYarn < 0) return false;
             openInspector();
@@ -611,6 +639,55 @@ void BoardView::stick (Note& tape)
         if (! n->tape && n->bounds().intersects (strip)) { tape.on = n->id; return; }
 }
 
+// Drawing on a card with a marker
+
+void BoardView::startInking (const std::wstring& id)
+{
+    closeInspector();
+    pick (id);
+    inkingOn = id;
+    repaint();
+}
+
+void BoardView::stopInking()
+{
+    inkingOn.clear();
+    cursorId = IDC_ARROW;
+    repaint();
+}
+
+bool BoardView::inkAt (Point b)
+{
+    auto* n = board.find (inkingOn);
+    if (n == nullptr) { inkingOn.clear(); return false; }
+    const auto s = straightened (*n, b);
+    if (! n->bounds().expanded (30).contains (s)) return false;    // a little past the edge still counts
+
+    pushUndo();    // one undo per line
+    n = board.find (inkingOn);
+    const auto box = inkFrame (*n);
+    n->ink.push_back ({ inkColourNow, { { (s.x - box.x) / box.w, (s.y - box.y) / box.h } } });
+    lastInk = b;
+    drag = Drag::ink;
+    repaint();
+    return true;
+}
+
+void BoardView::wipeInk (const std::wstring& id)
+{
+    auto* n = board.find (id);
+    if (n == nullptr || n->ink.empty()) return;
+    pushUndo();
+    board.find (id)->ink.clear();
+    changed();
+}
+
+std::wstring BoardView::status() const
+{
+    if (inkingOn.empty()) return {};
+    return L"drawing: drag on the card    right-click: marker colour, wipe    Esc or click away: done";
+}
+
 void BoardView::deleteSelected()
 {
     if (auto* n = board.find (selectedNote))
@@ -714,6 +791,9 @@ std::vector<PopupItem> BoardView::noteMenu (const Note& n)
     }
 
     items.push_back ({ L"tape a label on", [this, id] { addTape ({}, id); } });
+    items.push_back ({ L"draw on it", [this, id] { startInking (id); } });
+    if (! n.ink.empty())
+        items.push_back ({ L"wipe the drawing", [this, id] { wipeInk (id); } });
 
     for (auto& l : n.links)
         items.push_back ({ L"open " + linkLabel (l), [this, l] { openLink (l); } });
@@ -762,6 +842,21 @@ std::vector<PopupItem> BoardView::tapeMenu (const Note& t)
     items.push_back (std::move (colours));
     items.push_back (PopupItem::separator());
     items.push_back ({ L"peel off", [this] { deleteSelected(); } });
+    return items;
+}
+
+std::vector<PopupItem> BoardView::inkMenu()
+{
+    std::vector<PopupItem> items;
+    PopupItem markers;
+    markers.swatches = inkColourNames;
+    markers.swatchColour = [] (const std::wstring& c) { return inkColour (c).withAlpha (1); };
+    markers.currentSwatch = inkColourNow;
+    markers.pickSwatch = [this] (const std::wstring& c) { inkColourNow = c; repaint(); };
+    items.push_back (std::move (markers));
+    items.push_back ({ L"wipe the drawing", [this] { wipeInk (inkingOn); } });
+    items.push_back (PopupItem::separator());
+    items.push_back ({ L"done drawing (Esc)", [this] { stopInking(); } });
     return items;
 }
 

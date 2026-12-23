@@ -45,10 +45,11 @@ public:
     void tick();                           // about four times a second
 
     const wchar_t* cursor() const         { return cursorId; }
+    std::wstring status() const;           // for the top bar while drawing
     Inspector& inspector()                { return panel; }
 
 private:
-    enum class Drag { none, pan, move, yarn };
+    enum class Drag { none, pan, move, yarn, ink };
 
     HWND window;
     Popup& popup;
@@ -72,6 +73,8 @@ private:
     int selectedYarn = -1;
     std::wstring lastYarnColour = L"red";  // new strings take the colour last picked
     std::wstring lastTapeColour = L"masking";
+    std::wstring inkingOn, inkColourNow = L"red";   // the card being drawn on (empty = not drawing), and the marker in hand
+    Point lastInk;
     std::vector<std::pair<std::wstring, Point>> carried;   // tape riding on the card being dragged, and where it started
     const wchar_t* cursorId = IDC_ARROW;
 
@@ -99,6 +102,10 @@ private:
     void setPhotoSize (const std::wstring& id, const std::wstring& size);
     void addTape (Point b, const std::wstring& onCard);   // onCard: across that card's top edge
     void stick (Note& tape);                              // onto whichever card it now overlaps
+    void startInking (const std::wstring& id);
+    void stopInking();
+    bool inkAt (Point b);                                 // starts a line if b is on the card being drawn on
+    void wipeInk (const std::wstring& id);
     void deleteSelected();
     void undoOnce();
 
@@ -106,6 +113,7 @@ private:
     std::vector<PopupItem> noteMenu (const Note& n);
     std::vector<PopupItem> yarnMenu (int index);
     std::vector<PopupItem> tapeMenu (const Note& t);
+    std::vector<PopupItem> inkMenu();
     std::vector<PopupItem> corkMenu (Point b);
 
     void pushUndo();

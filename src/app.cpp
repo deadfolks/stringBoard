@@ -196,6 +196,8 @@ void App::paint (Canvas& g)
     const Rect right { 470, 0, std::max (0.0f, width - 470 - 14), barHeight };
     if (! view.problem().empty())
         g.text (view.problem(), fonts::body (13), palette::yellow, right, Align::centreRight);
+    else if (const auto status = view.status(); ! status.empty())
+        g.text (status, fonts::body (13), palette::white, right, Align::centreRight);
     else
         g.text (hint, fonts::body (13), palette::white.withAlpha (0.55f), right, Align::centreRight);
 
