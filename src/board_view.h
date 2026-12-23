@@ -30,6 +30,7 @@ public:
     bool readOk() const                   { return store.readOk(); }
 
     void fitAll();
+    void focusOn (const std::vector<std::wstring>& ids);   // frame just these cards (and their tape)
     void zoomBy (float factor);
 
     void paint (Canvas& g);

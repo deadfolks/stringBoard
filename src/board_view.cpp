@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 namespace
 {
     // Links come from board files, which might come from anyone: a click
@@ -127,6 +128,23 @@ void BoardView::fitAll()
     const Rect inside = Rect { 0, 0, area.w, area.h }.reduced (frame);
     scale = std::clamp (std::min (inside.w / r.w, inside.h / r.h), 0.25f, 1.5f);
     offset = inside.centre() - r.centre() * scale;
+    repaint();
+}
+
+void BoardView::focusOn (const std::vector<std::wstring>& ids)
+{
+    std::optional<Rect> r;
+    for (auto& n : board.notes)
+    {
+        const bool wanted = std::find (ids.begin(), ids.end(), n.tape ? n.on : n.id) != ids.end();
+        if (wanted) r = r ? r->unionWith (n.bounds()) : n.bounds();
+    }
+    if (! r || area.w <= 0) return;
+
+    const auto view = r->expanded (40);
+    const Rect inside = Rect { 0, 0, area.w, area.h }.reduced (frame);
+    scale = std::clamp (std::min (inside.w / view.w, inside.h / view.h), 0.25f, 3.0f);
+    offset = inside.centre() - view.centre() * scale;
     repaint();
 }
 

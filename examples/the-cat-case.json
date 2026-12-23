@@ -1,0 +1,176 @@
+{
+  "board": "the cat case",
+  "notes": [
+    {
+      "id": "the-salmon",
+      "title": "The salmon",
+      "text": "Found on the kitchen floor at 4:05 a.m.\nHalf gone. Skin licked clean.",
+      "colour": "yellow",
+      "x": 40,
+      "y": 80,
+      "links": []
+    },
+    {
+      "id": "the-boss",
+      "title": "Shamus O’Thaden",
+      "text": "a.k.a. The Boss.\nWore a tie to questioning.\nClaims to have been “in a meeting”.",
+      "colour": "paper",
+      "photo": "photos/the-cat-case/the-boss.jpg",
+      "photoSize": "medium",
+      "x": 560,
+      "y": 40,
+      "links": []
+    },
+    {
+      "id": "timeline",
+      "title": "Timeline",
+      "text": "3:55  salmon on the counter\n4:00  a thud\n4:02  paws at the window\n4:05  salmon on the floor",
+      "colour": "paper",
+      "x": 1010,
+      "y": 60,
+      "links": []
+    },
+    {
+      "id": "evidence",
+      "title": "Evidence",
+      "text": "Salmon on the tie.\nPaw prints on the counter.\nA red thread by the fridge.",
+      "colour": "lavender",
+      "x": 1030,
+      "y": 270,
+      "links": []
+    },
+    {
+      "id": "the-window",
+      "title": "Lunnette “80 toes” Jameson",
+      "text": "Caught at the window, paws up, 4:02 a.m.\nClaims it was a wave.",
+      "colour": "paper",
+      "photo": "photos/the-cat-case/caught-at-the-window.jpg",
+      "photoSize": "medium",
+      "x": 660,
+      "y": 500,
+      "ink": [
+        {
+          "colour": "red",
+          "points": "0.215,0.436 0.198,0.443 0.180,0.449 0.161,0.454 0.141,0.457 0.121,0.458 0.101,0.457 0.081,0.457 0.061,0.456 0.040,0.454 0.019,0.452 -0.000,0.447 -0.017,0.439 -0.031,0.429 -0.041,0.418 -0.049,0.407 -0.056,0.396 -0.063,0.385 -0.069,0.373 -0.072,0.361 -0.072,0.349 -0.069,0.337 -0.064,0.324 -0.059,0.312 -0.051,0.300 -0.041,0.288 -0.027,0.278 -0.009,0.270 0.011,0.264 0.033,0.260 0.055,0.258 0.076,0.256 0.097,0.255 0.119,0.256 0.140,0.258 0.160,0.262 0.179,0.268 0.197,0.275 0.213,0.282 0.229,0.290 0.243,0.300 0.255,0.310 0.264,0.321 0.271,0.333 0.276,0.345 0.281,0.358 0.284,0.371 0.285,0.384 0.282,0.398 0.274,0.411 0.262,0.423 0.246,0.433 0.228,0.441 0.210,0.449 0.191,0.456 0.170,0.461 0.148,0.465 0.126,0.466 0.104,0.466 0.083,0.465 0.061,0.464"
+        },
+        {
+          "colour": "red",
+          "points": "1.012,0.368 1.010,0.382 1.006,0.396 1.005,0.409 1.006,0.423 1.008,0.438 1.008,0.453 1.004,0.469 0.995,0.484 0.980,0.496 0.963,0.506 0.943,0.514 0.921,0.519 0.900,0.521 0.878,0.521 0.857,0.520 0.837,0.518 0.817,0.516 0.797,0.513 0.777,0.509 0.758,0.503 0.741,0.495 0.727,0.484 0.715,0.472 0.706,0.459 0.697,0.446 0.689,0.433 0.681,0.420 0.675,0.406 0.670,0.391 0.668,0.375 0.669,0.358 0.673,0.342 0.683,0.326 0.697,0.313 0.716,0.303 0.738,0.297 0.761,0.293 0.782,0.290 0.801,0.286 0.821,0.280 0.841,0.274 0.863,0.271 0.885,0.271 0.907,0.275 0.926,0.283 0.944,0.292 0.961,0.301 0.979,0.310 0.997,0.320 1.012,0.332 1.022,0.346 1.026,0.362 1.025,0.378 1.022,0.393 1.020,0.408 1.020,0.422 1.022,0.438 1.022,0.455 1.018,0.472 1.008,0.488"
+        }
+      ],
+      "links": []
+    },
+    {
+      "id": "the-new-kid",
+      "title": "Clyde “Biscuits” Thomas",
+      "text": "a.k.a. The New Kid.\nToo small to reach the counter.\nOr so we’re told.",
+      "colour": "paper",
+      "photo": "photos/the-cat-case/the-new-kid.jpg",
+      "photoSize": "medium",
+      "x": 90,
+      "y": 560,
+      "links": []
+    },
+    {
+      "id": "the-disguise",
+      "title": "The disguise",
+      "text": "Lunnette again, later, in a red bandana.\nFooling no one.",
+      "colour": "paper",
+      "photo": "photos/the-cat-case/the-disguise.jpg",
+      "x": 1010,
+      "y": 520,
+      "links": []
+    }
+  ],
+  "tapes": [
+    {
+      "id": "tape-1",
+      "text": "THE KINGPIN",
+      "colour": "masking",
+      "on": "the-boss",
+      "x": 607,
+      "y": 17
+    },
+    {
+      "id": "tape-2",
+      "text": "caught red-pawed",
+      "colour": "red",
+      "on": "the-window",
+      "x": 644,
+      "y": 477
+    },
+    {
+      "id": "tape-3",
+      "text": "too innocent?",
+      "colour": "white",
+      "on": "the-new-kid",
+      "x": 152,
+      "y": 537
+    },
+    {
+      "id": "tape-4",
+      "text": "SAME CAT??",
+      "colour": "yellow",
+      "on": "the-disguise",
+      "x": 1040,
+      "y": 497
+    },
+    {
+      "id": "tape-5",
+      "text": "CASE #413 - OPEN",
+      "colour": "green",
+      "on": "the-salmon",
+      "x": 69,
+      "y": 57
+    }
+  ],
+  "strings": [
+    {
+      "from": "the-boss",
+      "to": "the-window",
+      "label": "the muscle",
+      "slack": 0.2
+    },
+    {
+      "from": "the-boss",
+      "to": "the-new-kid",
+      "label": "the lookout"
+    },
+    {
+      "from": "the-boss",
+      "to": "the-disguise",
+      "label": "the getaway"
+    },
+    {
+      "from": "the-boss",
+      "to": "the-salmon",
+      "label": "motive: management",
+      "slack": 0.4
+    },
+    {
+      "from": "the-window",
+      "to": "the-disguise",
+      "label": "same whiskers",
+      "colour": "yellow",
+      "slack": 1.6
+    },
+    {
+      "from": "timeline",
+      "to": "the-window",
+      "label": "4:02",
+      "colour": "yellow"
+    },
+    {
+      "from": "evidence",
+      "to": "the-boss",
+      "label": "salmon on the tie",
+      "colour": "lavender"
+    },
+    {
+      "from": "evidence",
+      "to": "the-disguise",
+      "label": "red thread = the bandana?",
+      "colour": "lavender"
+    }
+  ]
+}

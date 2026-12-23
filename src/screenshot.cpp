@@ -3,10 +3,24 @@
 
 #include <wincodec.h>
 
-int screenshot (const fs::path& boards, const std::wstring& board, float zoom, const fs::path& png, float width, float height)
+#include <algorithm>
+
+int screenshot (const fs::path& boards, const std::wstring& board, float zoom, const std::wstring& focus,
+                const fs::path& png, float width, float height)
 {
     App app (nullptr, boards, board);
     app.resize (width, height, 1);
+    if (! focus.empty())
+    {
+        std::vector<std::wstring> ids;
+        for (size_t at = 0; at <= focus.size();)
+        {
+            const auto comma = std::min (focus.find (L',', at), focus.size());
+            if (comma > at) ids.push_back (focus.substr (at, comma - at));
+            at = comma + 1;
+        }
+        app.boardView().focusOn (ids);
+    }
     if (zoom > 0) app.boardView().zoomBy (zoom);
 
     ComPtr<IWICImagingFactory> wic;

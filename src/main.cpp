@@ -1,7 +1,8 @@
 // stringBoard: a cork board of pinned notes tied together with red string.
 //
 //   stringBoard.exe [--boards <folder>] [<board.json>]   (a board file from anywhere: "Open with" passes one)
-//   stringBoard.exe --shot out.png [--board <name>] [--zoom <factor>]   (renders a board to a PNG, no window)
+//   stringBoard.exe --shot out.png [--board <name>] [--zoom <factor>] [--focus <card id>,<card id>]
+//                                                                    (renders a board to a PNG, no window)
 //
 // Boards are JSON files in the boards folder: --boards, else a "boards" folder
 // beside the exe, else Documents\stringBoard.
@@ -27,7 +28,7 @@ namespace
     struct Options
     {
         fs::path boards, shot, file;
-        std::wstring board;
+        std::wstring board, focus;
         float zoom = 0;
     };
 
@@ -43,6 +44,7 @@ namespace
             else if (flag == L"--shot")   { o.shot = value; ++i; }
             else if (flag == L"--board")  { o.board = value; ++i; }
             else if (flag == L"--zoom")   { o.zoom = (float) _wtof (value.c_str()); ++i; }
+            else if (flag == L"--focus")  { o.focus = value; ++i; }
             else if (flag.rfind (L"--", 0) != 0) o.file = fs::absolute (flag);
         }
         LocalFree (argv);
@@ -313,7 +315,7 @@ int WINAPI wWinMain (HINSTANCE instance, HINSTANCE, PWSTR, int show)
     const auto options = readOptions();
     const auto boards = options.boards.empty() ? defaultBoardsFolder() : options.boards;
     const int result = options.shot.empty() ? runWindow (options, boards, instance, show)
-                                            : screenshot (boards, options.board, options.zoom, options.shot, startWidth, startHeight);
+                                            : screenshot (boards, options.board, options.zoom, options.focus, options.shot, startWidth, startHeight);
     CoUninitialize();
     return result;
 }

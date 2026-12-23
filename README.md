@@ -3,7 +3,9 @@
 A cork board for your desktop. Pin notes and photos, tie them together with
 red string, slap tape on them, and stand back like you've cracked the case.
 
-![stringBoard](docs/screenshot.png)
+![stringBoard: the cat case](docs/screenshot.jpg)
+
+![a closer look: photos, tape and marker](docs/closeup.jpg)
 
 Each board is a plain JSON file, and every save also writes a Markdown copy
 beside it, so a board is easy to read anywhere and easy to edit by hand or
@@ -64,7 +66,9 @@ The first of these that applies:
 2. a `boards` folder next to `stringBoard.exe`
 3. `Documents\stringBoard`
 
-There's an example board in [examples/](examples/).
+There are two example boards in [examples/](examples/): **the cat case**
+(the screenshots above, starring three real cats: Shamus O'Thaden, Clyde
+"Biscuits" Thomas and Lunnette "80 toes" Jameson) and **the last biscuit**.
 
 Boards can live anywhere else too: pick **open board...** at the bottom of the
 board list, drop a board file onto the window, or open one from the command
@@ -129,7 +133,7 @@ Windows (Direct2D, DirectWrite, WIC), so there's nothing else to install.
 To render a board to a PNG without opening a window:
 
 ```
-stringBoard.exe --boards examples --board the-last-biscuit --shot board.png [--zoom 1.5]
+stringBoard.exe --boards examples --board the-cat-case --shot board.png [--zoom 1.5] [--focus the-window,the-disguise]
 ```
 
 ## Fonts
