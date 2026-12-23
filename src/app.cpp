@@ -232,7 +232,7 @@ void App::mouseMove (Point p, bool leftHeld)
 {
     if (popup.isOpen())
     {
-        popup.mouseMove (p);
+        popup.mouseMove (p, leftHeld);
         repaint();
         return;
     }
@@ -241,6 +241,7 @@ void App::mouseMove (Point p, bool leftHeld)
 
 void App::mouseUp (Point p)
 {
+    if (popup.mouseUp()) { repaint(); return; }
     view.mouseUp (p);
 }
 

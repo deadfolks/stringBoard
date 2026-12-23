@@ -22,11 +22,12 @@ add_executable(stringBoard WIN32
     src/photos.cpp
     src/popup.cpp
     src/screenshot.cpp
+    src/sounds.cpp
     src/str.cpp
     src/app.rc)
 
 target_compile_definitions(stringBoard PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(stringBoard PRIVATE d2d1 dwrite windowscodecs comctl32 shell32 shlwapi ole32)
+target_link_libraries(stringBoard PRIVATE d2d1 dwrite windowscodecs comctl32 shell32 shlwapi ole32 xaudio2)
 
 if(MSVC)
     target_compile_options(stringBoard PRIVATE /W4 /permissive- /utf-8)

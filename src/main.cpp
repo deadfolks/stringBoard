@@ -9,6 +9,7 @@
 #include "app.h"
 #include "resource.h"
 #include "screenshot.h"
+#include "sounds.h"
 
 #include <shellapi.h>
 #include <shlobj.h>
@@ -192,6 +193,7 @@ namespace
                 }
                 case WM_TIMER:
                     app->tick();
+                    sounds::tick();
                     return 0;
 
                 case WM_COMMAND:
@@ -284,6 +286,7 @@ namespace
         if (! o.file.empty()) w.app->openFile (o.file);
         SetTimer (hwnd, 1, 250, nullptr);
         DragAcceptFiles (hwnd, TRUE);
+        sounds::init();
         ShowWindow (hwnd, show);
 
         MSG msg;
@@ -293,6 +296,7 @@ namespace
             DispatchMessageW (&msg);
         }
         w.app.reset();
+        sounds::shutdown();
         return 0;
     }
 }

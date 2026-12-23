@@ -2,12 +2,14 @@
 #include "file_dialog.h"
 #include "paint.h"
 #include "photos.h"
+#include "sounds.h"
 #include "str.h"
 
 #include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 namespace
 {
     // Links come from board files, which might come from anyone: a click
@@ -159,8 +161,8 @@ void BoardView::paint (Canvas& g)
         const auto* b = board.find (y.to);
         if (a == nullptr || b == nullptr || a->tape || b->tape) continue;
         if (i == selectedYarn)
-            g.strokeSag (Sag::between (a->pin(), b->pin()), palette::lavender.withAlpha (0.85f), 7);
-        paintString (g, a->pin(), b->pin(), yarnColour (y.colour), yarnSeed (y), false);
+            g.strokeSag (Sag::between (a->pin(), b->pin(), y.slack), palette::lavender.withAlpha (0.85f), 7);
+        paintString (g, a->pin(), b->pin(), yarnColour (y.colour), yarnSeed (y), false, y.slack);
     }
     for (auto& n : board.notes)
         if (! n.tape) paintCard (g, n, n.id == selectedNote);
@@ -216,7 +218,7 @@ int BoardView::yarnAt (Point b) const
         auto& y = board.yarns[(size_t) i];
         const auto* na = board.find (y.from);
         const auto* nb = board.find (y.to);
-        if (na != nullptr && nb != nullptr && ! na->tape && ! nb->tape && Sag::between (na->pin(), nb->pin()).distanceTo (b) < reach)
+        if (na != nullptr && nb != nullptr && ! na->tape && ! nb->tape && Sag::between (na->pin(), nb->pin(), y.slack).distanceTo (b) < reach)
             return i;
     }
     return -1;
@@ -258,6 +260,7 @@ void BoardView::mouseDown (Point p, bool rightButton)
         drag = Drag::yarn;
         dragId = n->id;
         yarnEnd = b;
+        sounds::play (sounds::Cue::pull);
         return;
     }
     if (auto* n = noteAt (b))
@@ -356,12 +359,14 @@ void BoardView::mouseUp (Point p)
             const auto to = target->id;
             pushUndo();
             board.yarns.push_back ({ dragId, to, {}, lastYarnColour });
+            sounds::play (sounds::Cue::tie);
             changed();
         }
     }
     else if (drag == Drag::move && moved)
     {
         if (auto* n = board.find (dragId); n != nullptr && n->tape) stick (*n);
+        else sounds::play (sounds::Cue::pin);    // pushed back into the cork
         changed();
     }
     else if (drag == Drag::move && ! secondClick)
@@ -518,6 +523,7 @@ void BoardView::addNote (Point b)
     layoutNote (n);
     n.pos = b - Point { n.w * 0.5f, 13 };
     board.notes.push_back (n);
+    sounds::play (sounds::Cue::pin);
     pick (n.id);
     openInspector();
     changed();
@@ -565,6 +571,7 @@ void BoardView::pinFiles (Point b, const std::vector<fs::path>& files)
         pinned.push_back (n);
     }
     if (pinned.empty()) { undo.pop_back(); return; }
+    sounds::play (sounds::Cue::pin);
 
     pick (pinned.back().id);
     changed();
@@ -624,6 +631,7 @@ void BoardView::addTape (Point b, const std::wstring& onCard)
         stick (t);
     }
     board.notes.push_back (t);
+    sounds::play (sounds::Cue::tape);
     pick (t.id);
     openInspector();
     changed();
@@ -694,12 +702,14 @@ void BoardView::deleteSelected()
     {
         pushUndo();
         const auto id = n->id;
+        sounds::play (n->tape ? sounds::Cue::peel : sounds::Cue::pull);
         std::erase_if (board.yarns, [&] (const Yarn& y) { return y.from == id || y.to == id; });
         std::erase_if (board.notes, [&] (const Note& t) { return t.id == id || (t.tape && t.on == id); });
     }
     else if (pickedYarn() != nullptr)
     {
         pushUndo();
+        sounds::play (sounds::Cue::cut);
         board.yarns.erase (board.yarns.begin() + selectedYarn);
     }
     else return;
@@ -805,6 +815,19 @@ std::vector<PopupItem> BoardView::noteMenu (const Note& n)
 std::vector<PopupItem> BoardView::yarnMenu (int index)
 {
     std::vector<PopupItem> items;
+
+    PopupItem tightness;
+    tightness.sliderLeft = L"tight";
+    tightness.sliderRight = L"loose";
+    tightness.sliderValue = board.yarns[(size_t) index].slack / maxSlack;
+    tightness.slide = [this, index, first = std::make_shared<bool> (true)] (float v)
+    {
+        if (index >= (int) board.yarns.size()) return;
+        if (*first) { pushUndo(); *first = false; }    // one undo for the whole slide
+        board.yarns[(size_t) index].slack = v * maxSlack;
+        changed();
+    };
+    items.push_back (std::move (tightness));
     items.push_back ({ L"label", [this] { openInspector(); } });
 
     PopupItem colours;
@@ -867,6 +890,7 @@ std::vector<PopupItem> BoardView::corkMenu (Point b)
         { L"add photo... (P)", [this, b] { addPhotos (b); } },
         { L"add tape (T)", [this, b] { addTape (b, {}); } },
         { L"fit everything (F)", [this] { fitAll(); } },
+        { L"sounds", [this] { sounds::setOn (! sounds::on()); }, sounds::on() },
         { L"open board folder", [this] { showInExplorer (store.path()); } },
     };
 }

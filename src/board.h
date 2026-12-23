@@ -51,10 +51,13 @@ struct Note
     Point pin() const   { return { pos.x + w * 0.5f, pos.y + 13.0f }; }
 };
 
+inline constexpr float maxSlack = 2.5f;
+
 // A "string" in the app and the file; "yarn" in code, so it isn't confused with std::string.
 struct Yarn
 {
     std::wstring from, to, label, colour = L"red";
+    float slack = 1;    // 0 = pulled tight, 1 = the usual droop, up to 2.5 = hanging loose
     json::Value extra;
 };
 

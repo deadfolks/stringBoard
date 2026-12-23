@@ -41,14 +41,15 @@ struct Rect
 };
 
 // The sagging curve a string makes between two pins: a quadratic with its
-// control point dropped below the middle.
+// control point dropped below the middle. slack 1 is the usual droop, 0 pulls
+// it dead straight, more hangs it lower.
 struct Sag
 {
     Point a, control, b;
 
-    static Sag between (Point a, Point b)
+    static Sag between (Point a, Point b, float slack = 1)
     {
-        const float sag = std::min (90.0f, a.distanceTo (b) * 0.16f) + 8.0f;
+        const float sag = (std::min (90.0f, a.distanceTo (b) * 0.16f) + 8.0f) * slack;
         return { a, (a + b) * 0.5f + Point { 0, sag }, b };
     }
 

@@ -120,7 +120,7 @@ static const char* formatNote =
     "tapes: id, text (what's written on it), colour (masking/white/yellow/red/lavender/green), "
     "on (the note it's stuck to, optional), x/y. "
     "strings: from/to = note ids, label optional, colour optional (red/yellow/lavender/green/black/white, "
-    "red if left out). The .md beside this file is rewritten from it on every save.";
+    "red if left out), slack optional (0 = tight, 1 = the usual, 2.5 = loose). The .md beside this file is rewritten from it on every save.";
 
 // Copies the keys `known` doesn't list from `from` into `to`, or back out again.
 static void keepUnknown (const json::Value& from, json::Value& to, std::initializer_list<const char*> known)
@@ -133,7 +133,7 @@ static void keepUnknown (const json::Value& from, json::Value& to, std::initiali
 static const std::initializer_list<const char*> rootKeys { "board", "_format", "notes", "tapes", "strings" },
     tapeKeys { "id", "text", "colour", "on", "x", "y" },
     noteKeys { "id", "title", "text", "links", "colour", "photo", "photoSize", "ink", "x", "y" },
-    yarnKeys { "from", "to", "label", "colour" };
+    yarnKeys { "from", "to", "label", "colour", "slack" };
 
 json::Value Board::toJson() const
 {
@@ -194,6 +194,7 @@ json::Value Board::toJson() const
         o.set ("to", narrow (y.to));
         if (! y.label.empty())  o.set ("label", narrow (y.label));
         if (y.colour != L"red") o.set ("colour", narrow (y.colour));
+        if (std::abs (y.slack - 1) > 0.005f) o.set ("slack", std::round (y.slack * 100) / 100.0);
         keepUnknown (y.extra, o, yarnKeys);
         ys.push (std::move (o));
     }
@@ -292,6 +293,8 @@ bool Board::fromJson (const json::Value& root)
             const auto colour = widen (o.text ("colour"));
             if (std::find (yarnColourNames.begin(), yarnColourNames.end(), colour) != yarnColourNames.end())
                 y.colour = colour;
+            if (auto* s = o.find ("slack"); s != nullptr && s->isNumber())
+                y.slack = std::clamp ((float) s->number, 0.0f, maxSlack);
             y.extra = json::Value::object();
             keepUnknown (o, y.extra, yarnKeys);
             yarns.push_back (std::move (y));

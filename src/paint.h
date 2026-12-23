@@ -49,7 +49,7 @@ void paintCork (Canvas& g, Rect area, const D2D1::Matrix3x2F& boardToScreen);
 void paintCard (Canvas& g, const Note& n, bool selected);
 void paintPin (Canvas& g, const Note& n);
 void paintTape (Canvas& g, const Note& t, bool selected);
-void paintString (Canvas& g, Point a, Point b, Colour c, uint32_t seed, bool live);
+void paintString (Canvas& g, Point a, Point b, Colour c, uint32_t seed, bool live, float slack = 1);
 void paintTag (Canvas& g, const Board& board, const Yarn& y);
 void paintFrame (Canvas& g, Rect bounds, float thickness);
 

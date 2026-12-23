@@ -22,6 +22,7 @@ when it saves, so you can add your own.
 | double-click a note (or pick it and press Enter) | edit it |
 | drag a note's pin onto another note | tie a string |
 | click a string | pick it (double-click to label it) |
+| right-click a string | the tight / loose slider, colours, cut |
 | right-click anything | colours, links, pictures, delete |
 | drag the cork / mouse wheel | move / zoom |
 | F | fit everything on screen |
@@ -44,6 +45,12 @@ Files that aren't pictures become a note linking to them.
 Tape is torn off the roll and stuck on crooked, written on in marker. Tape
 that overlaps a card is stuck to it and moves with it; drag it off onto the
 cork and it's loose. Unpinning a card takes its tape with it.
+
+Things make small sounds: a soft thud as a pin goes into the cork, a
+fibrous pull as you draw yarn off a pin, a low twang when it ties, a snip,
+tape tearing off the roll. They're all made in code when the app starts (no
+sound files), and the audio engine sleeps whenever nothing is playing.
+Right-click the cork > **sounds** turns them off.
 
 Any card can be drawn on with a marker: red, yellow (a highlighter),
 green, blue, black or white, all a little see-through so the picture shows
@@ -97,7 +104,8 @@ window. A JSON file that isn't a board opens read-only and is never written to.
 - **tapes**: `text` is what's written on it. Colours are `masking` (the
   default), `white`, `yellow`, `red`, `lavender` and `green`. `on` is the id of
   the note it's stuck to (optional).
-- **strings**: `from` and `to` are note ids. `label` and `colour` are optional.
+- **strings**: `from` and `to` are note ids. `slack` is optional: `0` pulls
+  it straight, `1` is the usual droop (the default), up to `2.5` hangs loose. `label` and `colour` are optional.
   String colours are `red` (the default), `yellow`, `lavender`, `green`,
   `black` and `white`.
 

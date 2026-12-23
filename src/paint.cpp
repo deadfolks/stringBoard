@@ -49,7 +49,7 @@ namespace
     // nearest spot no card covers. Nothing when the whole string is under paper.
     std::optional<Rect> tagSpot (const Board& board, const Yarn& y, float width)
     {
-        const auto sag = Sag::between (board.find (y.from)->pin(), board.find (y.to)->pin());
+        const auto sag = Sag::between (board.find (y.from)->pin(), board.find (y.to)->pin(), y.slack);
         for (float t : { 0.5f, 0.42f, 0.58f, 0.34f, 0.66f, 0.26f, 0.74f, 0.18f, 0.82f })
         {
             const auto p = sag.at (t);
@@ -426,9 +426,9 @@ void paintPin (Canvas& g, const Note& n)
 }
 
 // Yarn, not wire: a soft halo, a twisted ply, and loose fibres.
-void paintString (Canvas& g, Point a, Point b, Colour col, uint32_t seed, bool live)
+void paintString (Canvas& g, Point a, Point b, Colour col, uint32_t seed, bool live, float slack)
 {
-    const auto sag = Sag::between (a, b);
+    const auto sag = Sag::between (a, b, slack);
     if (live) col = col.withAlpha (0.75f);
 
     const Point drop { 2.5f, 4.0f };

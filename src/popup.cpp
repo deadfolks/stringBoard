@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr float rowH = 26, swatchRowH = 34, separatorH = 9, pad = 6, dot = 20, dotStep = 28;
+    constexpr float rowH = 26, swatchRowH = 34, sliderRowH = 44, separatorH = 9, pad = 6, dot = 20, dotStep = 28;
     const Font menuFont = fonts::body (15);
 }
 
@@ -14,13 +14,15 @@ void Popup::open (std::vector<PopupItem> newItems, Point at, Rect within)
     items = std::move (newItems);
     rows.clear();
     hover = -1;
+    sliding = -1;
 
     float w = 160, h = pad;
     for (auto& item : items)
     {
         if (! item.swatches.empty()) w = std::max (w, (float) item.swatches.size() * dotStep + 24);
         else if (! item.isSeparator()) w = std::max (w, graphics::textWidth (item.label, menuFont) + 44);
-        const float rh = ! item.swatches.empty() ? swatchRowH : item.isSeparator() ? separatorH : rowH;
+        if (item.isSlider()) w = std::max (w, 200.0f);
+        const float rh = item.isSlider() ? sliderRowH : ! item.swatches.empty() ? swatchRowH : item.isSeparator() ? separatorH : rowH;
         rows.push_back ({ 0, h, w, rh });
         h += rh;
     }
@@ -71,6 +73,21 @@ void Popup::paint (Canvas& g) const
             continue;
         }
 
+        if (item.isSlider())
+        {
+            const auto t = track ((int) i);
+            const auto endFont = fonts::body (12);
+            const auto faint = palette::ink.withAlpha (0.55f);
+            g.text (item.sliderLeft, endFont, faint, { t.x, r.y + 4, t.w * 0.5f, 14 }, Align::centreLeft);
+            g.text (item.sliderRight, endFont, faint, { t.x + t.w * 0.5f, r.y + 4, t.w * 0.5f, 14 }, Align::centreRight);
+            g.fillRounded (t, t.h * 0.5f, palette::ink.withAlpha (0.18f));
+            const float x = t.x + t.w * std::clamp (item.sliderValue, 0.0f, 1.0f);
+            g.fillRounded ({ t.x, t.y, x - t.x, t.h }, t.h * 0.5f, palette::red.withAlpha (0.7f));
+            g.fillEllipse ({ x - 8, t.centre().y - 8, 16, 16 }, (int) i == sliding ? palette::lavender : palette::white);
+            g.strokeRounded ({ x - 8, t.centre().y - 8, 16, 16 }, 8, palette::ink.withAlpha (0.45f), 1.2f);
+            continue;
+        }
+
         if (! item.swatches.empty())
         {
             for (size_t k = 0; k < item.swatches.size(); ++k)
@@ -93,20 +110,43 @@ void Popup::paint (Canvas& g) const
     }
 }
 
-void Popup::mouseMove (Point p)
+void Popup::mouseMove (Point p, bool leftHeld)
 {
     if (! isOpen()) return;
+    if (sliding >= 0 && leftHeld) { slideTo (sliding, p); return; }
     const int row = rowAt (p);
-    hover = row >= 0 && items[(size_t) row].swatches.empty() ? row : -1;
+    hover = row >= 0 && items[(size_t) row].swatches.empty() && ! items[(size_t) row].isSlider() ? row : -1;
 }
 
 bool Popup::mouseDown (Point p)
 {
     if (! isOpen()) return false;
     const int row = rowAt (p);
-    if (row >= 0) activate (row, p);
+    if (row >= 0 && items[(size_t) row].isSlider()) { sliding = row; slideTo (row, p); }    // stays open
+    else if (row >= 0) activate (row, p);
     else if (! bounds.contains (p)) close();
     return true;
+}
+
+bool Popup::mouseUp()
+{
+    if (sliding < 0) return false;
+    sliding = -1;
+    return true;
+}
+
+Rect Popup::track (int row) const
+{
+    const auto r = rows[(size_t) row];
+    return { r.x + 16, r.y + 26, r.w - 32, 6 };
+}
+
+void Popup::slideTo (int row, Point p)
+{
+    auto& item = items[(size_t) row];
+    const auto t = track (row);
+    item.sliderValue = std::clamp ((p.x - t.x) / t.w, 0.0f, 1.0f);
+    item.slide (item.sliderValue);
 }
 
 bool Popup::keyDown (unsigned vk)
@@ -120,7 +160,8 @@ bool Popup::keyDown (unsigned vk)
         for (int tries = 0; tries < n; ++tries)
         {
             i = (i + dir + n) % n;
-            if (! items[(size_t) i].isSeparator() && items[(size_t) i].swatches.empty()) { hover = i; return; }
+            auto& it = items[(size_t) i];
+            if (! it.isSeparator() && it.swatches.empty() && ! it.isSlider()) { hover = i; return; }
         }
     };
 
