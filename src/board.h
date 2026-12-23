@@ -70,5 +70,5 @@ struct Board
 // Same hash for the same text on every run, so each card keeps its tilt and pin colour.
 uint32_t stableHash (const std::wstring& s);
 
-// "my-setup.json" -> "my setup"
+// "the-last-biscuit.json" -> "the last biscuit"
 std::wstring nameFromFile (const std::filesystem::path& file);
