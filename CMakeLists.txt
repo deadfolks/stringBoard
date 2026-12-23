@@ -15,6 +15,7 @@ add_executable(stringBoard WIN32
     src/board_file.cpp
     src/board_view.cpp
     src/canvas.cpp
+    src/file_dialog.cpp
     src/inspector.cpp
     src/json.cpp
     src/paint.cpp

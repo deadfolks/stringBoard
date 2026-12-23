@@ -1,7 +1,6 @@
 #include "photos.h"
 #include "str.h"
 
-#include <shobjidl.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -190,39 +189,8 @@ namespace photos
         return {};
     }
 
-    std::vector<fs::path> pick (HWND owner)
+    const wchar_t* filePatterns()
     {
-        std::vector<fs::path> chosen;
-        ReleaseCapture();    // picked from the menu mid-click: the dialog needs the mouse
-        ComPtr<IFileOpenDialog> dialog;
-        if (FAILED (CoCreateInstance (CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS (&dialog))))
-            return chosen;
-
-        const COMDLG_FILTERSPEC kinds[] {
-            { L"Pictures", L"*.jpg;*.jpeg;*.jpe;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.heif" },
-            { L"All files", L"*.*" },
-        };
-        FILEOPENDIALOGOPTIONS options = 0;
-        dialog->GetOptions (&options);
-        dialog->SetOptions (options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
-        dialog->SetFileTypes (2, kinds);
-        dialog->SetTitle (L"Pin a photo");
-
-        ComPtr<IShellItemArray> results;
-        DWORD count = 0;
-        if (FAILED (dialog->Show (owner)) || FAILED (dialog->GetResults (&results)) || FAILED (results->GetCount (&count)))
-            return chosen;
-
-        for (DWORD i = 0; i < count; ++i)
-        {
-            ComPtr<IShellItem> item;
-            PWSTR path = nullptr;
-            if (SUCCEEDED (results->GetItemAt (i, &item)) && SUCCEEDED (item->GetDisplayName (SIGDN_FILESYSPATH, &path)))
-            {
-                chosen.emplace_back (path);
-                CoTaskMemFree (path);
-            }
-        }
-        return chosen;
+        return L"*.jpg;*.jpeg;*.jpe;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.heif";
     }
 }

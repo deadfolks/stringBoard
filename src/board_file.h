@@ -24,6 +24,9 @@ public:
     bool save (const Board& board);
     void refreshMirror (const Board& board);    // rewrite only the .md
 
+    // A JSON file with a "notes" list: one of ours, not some other program's.
+    static bool isBoard (const fs::path& file);
+
     // Something else wrote the file since we last read or wrote it.
     bool changedOnDisk() const;
 

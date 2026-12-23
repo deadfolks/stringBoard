@@ -1,6 +1,6 @@
 // stringBoard: a cork board of pinned notes tied together with red string.
 //
-//   stringBoard.exe [--boards <folder>]
+//   stringBoard.exe [--boards <folder>] [<board.json>]   (a board file from anywhere: "Open with" passes one)
 //   stringBoard.exe --shot out.png [--board <name>] [--zoom <factor>]   (renders a board to a PNG, no window)
 //
 // Boards are JSON files in the boards folder: --boards, else a "boards" folder
@@ -20,11 +20,12 @@
 namespace
 {
     const wchar_t* windowClass = L"DeadFolks.stringBoard";
+    constexpr ULONG_PTR openBoardMessage = 0x5342;    // WM_COPYDATA tag: "open this board file"
     constexpr float startWidth = 1400, startHeight = 900, minWidth = 700, minHeight = 450;
 
     struct Options
     {
-        fs::path boards, shot;
+        fs::path boards, shot, file;
         std::wstring board;
         float zoom = 0;
     };
@@ -34,13 +35,14 @@ namespace
         Options o;
         int argc = 0;
         wchar_t** argv = CommandLineToArgvW (GetCommandLineW(), &argc);
-        for (int i = 1; i + 1 < argc; ++i)
+        for (int i = 1; i < argc; ++i)
         {
-            const std::wstring flag = argv[i], value = argv[i + 1];
-            if (flag == L"--boards")     { o.boards = value; ++i; }
-            else if (flag == L"--shot")  { o.shot = value; ++i; }
-            else if (flag == L"--board") { o.board = value; ++i; }
-            else if (flag == L"--zoom")  { o.zoom = (float) _wtof (value.c_str()); ++i; }
+            const std::wstring flag = argv[i], value = i + 1 < argc ? argv[i + 1] : L"";
+            if (flag == L"--boards")      { o.boards = value; ++i; }
+            else if (flag == L"--shot")   { o.shot = value; ++i; }
+            else if (flag == L"--board")  { o.board = value; ++i; }
+            else if (flag == L"--zoom")   { o.zoom = (float) _wtof (value.c_str()); ++i; }
+            else if (flag.rfind (L"--", 0) != 0) o.file = fs::absolute (flag);
         }
         LocalFree (argv);
         return o;
@@ -161,6 +163,15 @@ namespace
                     app->keyDown ((unsigned) wp, (GetKeyState (VK_CONTROL) & 0x8000) != 0);
                     return 0;
 
+                case WM_COPYDATA:     // a second launch passing on a board to open
+                {
+                    const auto* data = reinterpret_cast<const COPYDATASTRUCT*> (lp);
+                    if (data->dwData != openBoardMessage || data->cbData < sizeof (wchar_t)) return FALSE;
+                    const std::wstring path (static_cast<const wchar_t*> (data->lpData), data->cbData / sizeof (wchar_t) - 1);
+                    app->openFile (path);
+                    return TRUE;
+                }
+
                 case WM_DROPFILES:    // files dragged in from Explorer
                 {
                     auto drop = (HDROP) wp;
@@ -221,7 +232,8 @@ namespace
 
     int runWindow (const Options& o, const fs::path& boards, HINSTANCE instance, int show)
     {
-        // One board app at a time: a second launch just brings the first one forward.
+        // One board app at a time: a second launch brings the first one forward,
+        // handing it the board file it was asked to open, if any.
         CreateMutexW (nullptr, TRUE, L"DeadFolks.stringBoard.running");
         if (GetLastError() == ERROR_ALREADY_EXISTS)
         {
@@ -229,6 +241,13 @@ namespace
             {
                 if (IsIconic (other)) ShowWindow (other, SW_RESTORE);
                 SetForegroundWindow (other);
+                if (! o.file.empty())
+                {
+                    const auto path = o.file.wstring();
+                    COPYDATASTRUCT data { openBoardMessage, (DWORD) ((path.size() + 1) * sizeof (wchar_t)), (void*) path.c_str() };
+                    DWORD_PTR ignored = 0;
+                    SendMessageTimeoutW (other, WM_COPYDATA, 0, (LPARAM) &data, SMTO_ABORTIFHUNG, 5000, &ignored);
+                }
             }
             return 0;
         }
@@ -262,6 +281,7 @@ namespace
         w.scale = (float) GetDpiForWindow (hwnd) / 96.0f;
         w.app = std::make_unique<App> (hwnd, boards, o.board);
         w.layout();
+        if (! o.file.empty()) w.app->openFile (o.file);
         SetTimer (hwnd, 1, 250, nullptr);
         DragAcceptFiles (hwnd, TRUE);
         ShowWindow (hwnd, show);

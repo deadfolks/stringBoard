@@ -1,4 +1,5 @@
 #include "app.h"
+#include "file_dialog.h"
 #include "paint.h"
 #include "str.h"
 
@@ -35,6 +36,11 @@ App::App (HWND w, fs::path boardsFolder, const std::wstring& startBoard)
     fs::create_directories (folder, ec);
     refreshList();
 
+    if (std::ifstream list (folder / L".recent"); list)
+        for (std::string line; std::getline (list, line);)
+            if (auto path = str::trim (str::widen (line)); ! path.empty() && recent.size() < maxRecent)
+                recent.emplace_back (path);
+
     // Start on the board asked for, else the one open last time, else any.
     fs::path start;
     if (! startBoard.empty())
@@ -44,7 +50,7 @@ App::App (HWND w, fs::path boardsFolder, const std::wstring& startBoard)
         std::string line;
         std::getline (last, line);
         if (auto name = str::trim (str::widen (line)); ! name.empty())
-            start = folder / name;
+            start = folder / name;    // a board from elsewhere is saved as its full path, which wins here
     }
     if (start.empty() || ! fs::exists (start))
         start = files.empty() ? folder / L"my-board.json" : files.front();
@@ -93,21 +99,85 @@ void App::open (const fs::path& file)
     // Screenshots open boards too; they shouldn't change which board the app reopens.
     if (window != nullptr)
     {
-        std::ofstream last (folder / L".last", std::ios::binary | std::ios::trunc);
-        last << str::narrow (file.filename().wstring());
+        // a file from elsewhere that turned out not to be a board isn't worth coming back to
+        const bool home = inFolder (file);
+        if (home || view.readOk())
+        {
+            if (! home) remember (file);
+            std::ofstream last (folder / L".last", std::ios::binary | std::ios::trunc);
+            last << str::narrow (home ? file.filename().wstring() : file.wstring());
+        }
         SetFocus (window);
     }
 }
 
+bool App::inFolder (const fs::path& file) const
+{
+    std::error_code ec;
+    return str::lower (fs::weakly_canonical (file.parent_path(), ec).wstring())
+        == str::lower (fs::weakly_canonical (folder, ec).wstring());
+}
+
+void App::remember (const fs::path& file)
+{
+    const auto key = str::lower (file.wstring());
+    std::erase_if (recent, [&] (const fs::path& p) { return str::lower (p.wstring()) == key; });
+    recent.insert (recent.begin(), file);
+    if (recent.size() > maxRecent) recent.resize (maxRecent);
+
+    std::ofstream list (folder / L".recent", std::ios::binary | std::ios::trunc);
+    for (auto& p : recent) list << str::narrow (p.wstring()) << "\n";
+}
+
+void App::openFile (const fs::path& file)
+{
+    std::error_code ec;
+    const auto full = fs::absolute (file, ec);
+    if (! fs::exists (full)) return;
+    finishNaming (false);
+    popup.close();
+    open (full);
+}
+
+void App::askForBoard()
+{
+    const auto chosen = askForFiles (window, L"Open a board", L"stringBoard boards", L"*.json", false);
+    if (! chosen.empty()) openFile (chosen.front());
+}
+
+void App::dropFiles (Point p, const std::vector<fs::path>& dropped)
+{
+    popup.close();
+    if (dropped.size() == 1 && BoardFile::isBoard (dropped.front()))
+        openFile (dropped.front());
+    else
+        view.dropFiles (p, dropped);
+}
+
 void App::showBoardList()
 {
+    const auto current = str::lower (view.file().wstring());
+    auto add = [&] (std::vector<PopupItem>& list, const fs::path& f, std::wstring label)
+    {
+        PopupItem item { std::move (label), [this, f] { open (f); } };
+        item.ticked = str::lower (f.wstring()) == current;
+        list.push_back (std::move (item));
+    };
+
     std::vector<PopupItem> items;
     for (auto& f : files)
+        add (items, f, nameFromFile (f));
+
+    // boards from other folders, with the folder they're in
+    bool first = true;
+    for (auto& f : recent)
     {
-        PopupItem item { nameFromFile (f), [this, f] { open (f); } };
-        item.ticked = f == view.file();
-        items.push_back (std::move (item));
+        if (! fs::exists (f) || inFolder (f)) continue;
+        if (first) { items.push_back (PopupItem::separator()); first = false; }
+        add (items, f, nameFromFile (f) + L"   (" + f.parent_path().filename().wstring() + L")");
     }
+    items.push_back (PopupItem::separator());
+    items.push_back ({ L"open board...", [this] { askForBoard(); } });
     const auto picker = pickerBounds();
     popup.open (std::move (items), { picker.x, picker.bottom() + 2 }, { 0, 0, width, height });
     repaint();

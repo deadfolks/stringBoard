@@ -20,7 +20,8 @@ public:
     void mouseUp (Point p);
     void wheel (Point p, float notches);
     void keyDown (unsigned vk, bool ctrl);
-    void dropFiles (Point p, const std::vector<fs::path>& dropped) { popup.close(); view.dropFiles (p, dropped); }
+    void dropFiles (Point p, const std::vector<fs::path>& dropped);   // a board opens; anything else is pinned
+    void openFile (const fs::path& file);   // a board from anywhere: Open with, the command line, a drop
     void tick()                          { view.tick(); }
     void closing()                       { view.save(); }
 
@@ -34,19 +35,24 @@ public:
 private:
     HWND window;
     fs::path folder;
-    std::vector<fs::path> files;
+    std::vector<fs::path> files;         // the boards in `folder`
+    std::vector<fs::path> recent;        // boards opened from other folders, newest first
     Popup popup;
     BoardView view;
     HWND nameBox = nullptr;              // the "name the new board" field
     float width = 0, height = 0, pixelsPerDip = 1;
 
     static constexpr float barHeight = 46;
+    static constexpr size_t maxRecent = 8;
     Rect pickerBounds() const            { return { 12, 8, 240, 30 }; }
     Rect newBoardBounds() const          { return { 260, 8, 100, 30 }; }
     Rect fitBounds() const               { return { 368, 8, 60, 30 }; }
 
     void refreshList();
     void open (const fs::path& file);
+    bool inFolder (const fs::path& file) const;
+    void remember (const fs::path& file);
+    void askForBoard();
     void showBoardList();
     void startNaming();
     void finishNaming (bool make, bool refocus = true);

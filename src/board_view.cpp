@@ -1,4 +1,5 @@
 #include "board_view.h"
+#include "file_dialog.h"
 #include "paint.h"
 #include "photos.h"
 #include "str.h"
@@ -496,8 +497,13 @@ void BoardView::addNote (Point b)
 
 void BoardView::addPhotos (Point b)
 {
-    const auto files = photos::pick (window);
+    const auto files = askForPictures (true);
     if (! files.empty()) pinFiles (b, files);
+}
+
+std::vector<fs::path> BoardView::askForPictures (bool several)
+{
+    return askForFiles (window, several ? L"Pin photos" : L"Pick a picture", L"Pictures", photos::filePatterns(), several);
 }
 
 // Each picture is copied in beside the board and pinned as a photo; several
@@ -689,14 +695,14 @@ std::vector<PopupItem> BoardView::noteMenu (const Note& n)
 
     if (n.photo.empty())
         items.push_back ({ L"add a picture...", [this, id] {
-            if (auto files = photos::pick (window); ! files.empty()) setPhoto (id, files.front()); } });
+            if (auto files = askForPictures (false); ! files.empty()) setPhoto (id, files.front()); } });
     else
     {
         const auto file = n.photoFile;
         items.push_back ({ L"open picture", [file] {
             if (fs::exists (file)) ShellExecuteW (nullptr, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL); } });
         items.push_back ({ L"change picture...", [this, id] {
-            if (auto files = photos::pick (window); ! files.empty()) setPhoto (id, files.front()); } });
+            if (auto files = askForPictures (false); ! files.empty()) setPhoto (id, files.front()); } });
         items.push_back ({ L"take picture off", [this, id] { setPhoto (id, {}); } });
         items.push_back (PopupItem::separator());
         for (auto& size : photoSizeNames)

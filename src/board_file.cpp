@@ -103,6 +103,15 @@ void BoardFile::refreshMirror (const Board& board)
     writeFile (md, board.toMarkdown (file.filename().wstring()));
 }
 
+bool BoardFile::isBoard (const fs::path& path)
+{
+    std::string text;
+    if (str::lower (path.extension().wstring()) != L".json" || ! readFile (path, text)) return false;
+    auto parsed = json::parse (text);
+    Board probe;
+    return parsed.ok() && probe.fromJson (parsed.value);
+}
+
 bool BoardFile::changedOnDisk() const
 {
     return modified (file) != lastSeen;

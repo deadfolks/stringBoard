@@ -1,11 +1,10 @@
 // Pictures on cards: reading image files (shrunk once, turned the right way
-// up), copying them in beside the board, and the "pick a photo" dialog.
+// up) and copying them in beside the board.
 #pragma once
 
 #include <filesystem>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include <windows.h>
 #include <wincodec.h>
@@ -32,6 +31,6 @@ namespace photos
     // the board file (relative, forward slashes). Empty if the copy failed.
     std::wstring bringIn (const fs::path& source, const fs::path& boardFile);
 
-    // The Windows "open" dialog, images only, several at once. Empty if cancelled.
-    std::vector<fs::path> pick (HWND owner);
+    // For the open dialog: L"*.jpg;*.jpeg;..."
+    const wchar_t* filePatterns();
 }

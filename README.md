@@ -54,6 +54,14 @@ The first of these that applies:
 
 There's an example board in [examples/](examples/).
 
+Boards can live anywhere else too: pick **open board...** at the bottom of the
+board list, drop a board file onto the window, or open one from the command
+line (`stringBoard.exe path\to\board.json`, which is also what Explorer's
+**Open with** runs once you point it at `stringBoard.exe`). Boards opened from
+other folders stay in the board list under a line, with their folder's name.
+If stringBoard is already open, a second launch hands the board to the open
+window. A JSON file that isn't a board opens read-only and is never written to.
+
 ## The file format
 
 ```json

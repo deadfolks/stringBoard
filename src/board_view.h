@@ -27,6 +27,7 @@ public:
     const fs::path& file() const          { return store.path(); }
     const std::wstring& name() const      { return board.name; }
     const std::wstring& problem() const   { return store.problem(); }
+    bool readOk() const                   { return store.readOk(); }
 
     void fitAll();
     void zoomBy (float factor);
@@ -92,6 +93,7 @@ private:
     void applyInspector();
     void addNote (Point b);
     void addPhotos (Point b);                                       // asks which, with the open dialog
+    std::vector<fs::path> askForPictures (bool several);
     void pinFiles (Point b, const std::vector<fs::path>& files);    // pictures become photos, anything else a linked note
     void setPhoto (const std::wstring& id, const fs::path& file);   // empty file = take it off
     void setPhotoSize (const std::wstring& id, const std::wstring& size);
