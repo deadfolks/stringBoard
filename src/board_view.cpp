@@ -1,0 +1,791 @@
+#include "board_view.h"
+#include "paint.h"
+#include "photos.h"
+#include "str.h"
+
+#include <shellapi.h>
+
+#include <algorithm>
+#include <cmath>
+namespace
+{
+    // Links come from board files, which might come from anyone: a click
+    // shouldn't be able to start a program.
+    bool runsSomething (const fs::path& p)
+    {
+        static const wchar_t* risky[] { L".exe", L".com", L".bat", L".cmd", L".ps1", L".vbs", L".vbe", L".js",
+                                        L".jse", L".wsf", L".wsh", L".msi", L".msp", L".scr", L".pif", L".lnk",
+                                        L".url", L".hta", L".cpl", L".jar", L".reg" };
+        const auto ext = str::lower (p.extension().wstring());
+        return std::any_of (std::begin (risky), std::end (risky), [&] (const wchar_t* r) { return ext == r; });
+    }
+
+    void showInExplorer (const fs::path& p)
+    {
+        const auto args = L"/select,\"" + p.wstring() + L"\"";
+        ShellExecuteW (nullptr, L"open", L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
+    }
+}
+
+BoardView::BoardView (HWND w, Popup& p) : window (w), popup (p), panel (w), store (w != nullptr)
+{
+    panel.onChange  = [this] { applyInspector(); };
+    panel.onClose   = [this] { closeInspector(); };
+    panel.onDelete  = [this] { deleteSelected(); };
+    panel.onRepaint = [this] { repaint(); };
+}
+
+BoardView::~BoardView()
+{
+    if (dirty) save();
+}
+
+void BoardView::setArea (Rect windowArea, float ppd)
+{
+    const bool first = area.w == 0;
+    area = windowArea;
+    pixelsPerDip = ppd;
+    placeInspector();
+    if (first) fitAll();
+}
+
+// Loading and saving
+
+void BoardView::load (const fs::path& file)
+{
+    if (dirty) save();
+
+    store.load (file, board);
+    board.findPhotos (file.parent_path());
+    photos::retryMissing();
+    layoutAll (board);
+    undo.clear();
+    selectedNote.clear();
+    selectedYarn = -1;
+    panel.hide();
+    fitAll();
+    if (onBoardLoaded) onBoardLoaded();
+    repaint();
+}
+
+void BoardView::save()
+{
+    if (store.save (board))
+        dirty = false;
+    else
+        dirtyAt = GetTickCount64() + 2000;    // try again in a moment
+    repaint();
+}
+
+void BoardView::tick()
+{
+    const auto now = GetTickCount64();
+    if (dirty && now > dirtyAt + 600 && drag == Drag::none)
+        save();
+
+    // Changed on disk by something else (an editor, a script): reload, keeping the view.
+    if (! dirty && now - lastCheck > 1000 && fs::exists (store.path()))
+    {
+        lastCheck = now;
+        if (store.changedOnDisk() && ! panel.isVisible())
+        {
+            const auto keepScale = scale;
+            const auto keepOffset = offset;
+            load (store.path());
+            scale = keepScale;
+            offset = keepOffset;
+            store.refreshMirror (board);
+            repaint();
+        }
+    }
+}
+
+// The view
+
+Point BoardView::toBoard (Point p) const
+{
+    return (p - Point { area.x, area.y } - offset) / scale;
+}
+
+void BoardView::fitAll()
+{
+    if (board.notes.empty() || area.w <= 0)
+    {
+        scale = 1;
+        offset = { 40, 40 };
+        repaint();
+        return;
+    }
+    auto r = board.notes.front().bounds();
+    for (auto& n : board.notes) r = r.unionWith (n.bounds());
+    r = r.expanded (60);
+
+    const Rect inside = Rect { 0, 0, area.w, area.h }.reduced (frame);
+    scale = std::clamp (std::min (inside.w / r.w, inside.h / r.h), 0.25f, 1.5f);
+    offset = inside.centre() - r.centre() * scale;
+    repaint();
+}
+
+void BoardView::zoomBy (float factor)
+{
+    zoomAt (area.centre(), factor);
+}
+
+void BoardView::zoomAt (Point p, float factor)
+{
+    const auto b = toBoard (p);
+    scale = std::clamp (scale * factor, 0.2f, 3.0f);
+    offset = p - Point { area.x, area.y } - b * scale;
+    repaint();
+}
+
+void BoardView::paint (Canvas& g)
+{
+    const auto screen = g.transform();
+    const auto boardToWindow = D2D1::Matrix3x2F::Scale (scale, scale)
+                             * D2D1::Matrix3x2F::Translation (area.x + offset.x, area.y + offset.y);
+
+    g.pushClip (area);
+    paintCork (g, area, boardToWindow);
+
+    // String runs behind the paper so the cards stay readable; pins and labels sit on top.
+    g.setTransform (boardToWindow * screen);
+    for (int i = 0; i < (int) board.yarns.size(); ++i)
+    {
+        auto& y = board.yarns[(size_t) i];
+        const auto* a = board.find (y.from);
+        const auto* b = board.find (y.to);
+        if (a == nullptr || b == nullptr || a->tape || b->tape) continue;
+        if (i == selectedYarn)
+            g.strokeSag (Sag::between (a->pin(), b->pin()), palette::lavender.withAlpha (0.85f), 7);
+        paintString (g, a->pin(), b->pin(), yarnColour (y.colour), yarnSeed (y), false);
+    }
+    for (auto& n : board.notes)
+        if (! n.tape) paintCard (g, n, n.id == selectedNote);
+    for (auto& n : board.notes)
+        if (n.tape) paintTape (g, n, n.id == selectedNote);
+    if (drag == Drag::yarn)
+        if (auto* a = board.find (dragId))
+            paintString (g, a->pin(), yarnEnd, yarnColour (lastYarnColour), 1, true);
+    for (auto& n : board.notes)
+        if (! n.tape) paintPin (g, n);
+    for (auto& y : board.yarns)
+        paintTag (g, board, y);
+    g.setTransform (screen);
+
+    paintFrame (g, area, frame);
+
+    if (board.notes.empty() && store.readOk())
+        g.text (L"double-click the cork to pin a note", fonts::title (24), palette::white.withAlpha (0.85f), area, Align::centre);
+
+    panel.paint (g);
+    g.popClip();
+}
+
+// What's under the mouse
+
+Note* BoardView::noteAt (Point b)
+{
+    for (auto n = board.notes.rbegin(); n != board.notes.rend(); ++n)
+        if (n->tape && n->bounds().contains (b)) return &*n;
+    return cardAt (b);
+}
+
+Note* BoardView::cardAt (Point b)
+{
+    for (auto n = board.notes.rbegin(); n != board.notes.rend(); ++n)
+        if (! n->tape && n->bounds().contains (b)) return &*n;
+    return nullptr;
+}
+
+Note* BoardView::pinAt (Point b)
+{
+    const float reach = std::max (11.0f, 9.0f / scale);
+    for (auto n = board.notes.rbegin(); n != board.notes.rend(); ++n)
+        if (! n->tape && n->pin().distanceTo (b) < reach) return &*n;
+    return nullptr;
+}
+
+int BoardView::yarnAt (Point b) const
+{
+    const float reach = std::max (6.0f, 5.0f / scale);
+    for (int i = (int) board.yarns.size() - 1; i >= 0; --i)
+    {
+        auto& y = board.yarns[(size_t) i];
+        const auto* na = board.find (y.from);
+        const auto* nb = board.find (y.to);
+        if (na != nullptr && nb != nullptr && ! na->tape && ! nb->tape && Sag::between (na->pin(), nb->pin()).distanceTo (b) < reach)
+            return i;
+    }
+    return -1;
+}
+
+int BoardView::linkAt (const Note& n, Point b) const
+{
+    for (size_t i = 0; i < n.linkRows.size(); ++i)
+        if (n.linkRows[i].translated (n.pos.x, n.pos.y).contains (b)) return (int) i;
+    return -1;
+}
+
+Yarn* BoardView::pickedYarn()
+{
+    return selectedYarn >= 0 && selectedYarn < (int) board.yarns.size() ? &board.yarns[(size_t) selectedYarn] : nullptr;
+}
+
+// Mouse and keys
+
+void BoardView::mouseDown (Point p, bool rightButton)
+{
+    if (panel.mouseDown (p)) return;
+
+    const auto b = toBoard (p);
+    dragStart = p;
+    moved = false;
+
+    if (rightButton) { showMenu (p, b); return; }
+
+    if (auto* n = pinAt (b))
+    {
+        drag = Drag::yarn;
+        dragId = n->id;
+        yarnEnd = b;
+        return;
+    }
+    if (auto* n = noteAt (b))
+    {
+        const auto id = n->id;
+        pick (id);
+        drag = Drag::move;
+        dragId = id;
+        notePosAtStart = n->pos;
+        carried.clear();
+        for (auto& t : board.notes)
+            if (t.tape && t.on == id) carried.push_back ({ t.id, t.pos });
+
+        // the card you grab comes to the front
+        const auto i = (ptrdiff_t) board.indexOf (id);
+        std::rotate (board.notes.begin() + i, board.notes.begin() + i + 1, board.notes.end());
+        return;
+    }
+    if (auto y = yarnAt (b); y >= 0)
+    {
+        pickYarn (y);
+        drag = Drag::none;
+        return;
+    }
+    pick ({});
+    drag = Drag::pan;
+    offsetAtStart = offset;
+}
+
+void BoardView::mouseMove (Point p, bool leftHeld)
+{
+    lastMouse = p;
+    if (leftHeld && drag != Drag::none)
+    {
+        if (p.distanceTo (dragStart) > 3) moved = true;
+        if (! moved) return;
+        switch (drag)
+        {
+            case Drag::pan:
+                offset = offsetAtStart + (p - dragStart);
+                cursorId = IDC_SIZEALL;
+                break;
+            case Drag::move:
+                if (auto* n = board.find (dragId))
+                {
+                    if (! undoPushedForDrag) { pushUndo(); undoPushedForDrag = true; }
+                    n->pos = notePosAtStart + (p - dragStart) / scale;
+                    for (auto& [tapeId, start] : carried)
+                        if (auto* t = board.find (tapeId)) t->pos = start + (p - dragStart) / scale;
+                }
+                break;
+            case Drag::yarn:
+                yarnEnd = toBoard (p);
+                break;
+            case Drag::none:
+                break;
+        }
+        repaint();
+        return;
+    }
+
+    const auto b = toBoard (p);
+    cursorId = IDC_ARROW;
+    if (panel.isVisible() && panel.panelBounds().contains (p)) return;
+    if (pinAt (b) != nullptr)          cursorId = IDC_CROSS;
+    else if (auto* n = noteAt (b))     cursorId = linkAt (*n, b) >= 0 ? IDC_HAND : IDC_SIZEALL;
+}
+
+void BoardView::mouseUp (Point p)
+{
+    const auto b = toBoard (p);
+    if (drag == Drag::yarn)
+    {
+        auto* target = cardAt (b);
+        if (target == nullptr) target = pinAt (b);
+        if (target != nullptr && target->id != dragId && ! board.tied (dragId, target->id))
+        {
+            const auto to = target->id;
+            pushUndo();
+            board.yarns.push_back ({ dragId, to, {}, lastYarnColour });
+            changed();
+        }
+    }
+    else if (drag == Drag::move && moved)
+    {
+        if (auto* n = board.find (dragId); n != nullptr && n->tape) stick (*n);
+        changed();
+    }
+    else if (drag == Drag::move && ! secondClick)
+    {
+        // a click (not a drag, and not the second half of a double-click) on a link opens it
+        if (auto* n = board.find (dragId))
+            if (auto i = linkAt (*n, b); i >= 0)
+                openLink (n->links[(size_t) i]);
+    }
+
+    drag = Drag::none;
+    undoPushedForDrag = false;
+    secondClick = false;
+    mouseMove (p, false);
+    repaint();
+}
+
+void BoardView::doubleClick (Point p)
+{
+    secondClick = true;
+    if (panel.isVisible() && panel.panelBounds().contains (p)) return;
+
+    const auto b = toBoard (p);
+    if (auto* n = noteAt (b))
+    {
+        if (linkAt (*n, b) < 0) { pick (n->id); openInspector(); }
+        return;
+    }
+    if (auto y = yarnAt (b); y >= 0) { pickYarn (y); openInspector(); return; }
+    addNote (b);
+}
+
+void BoardView::wheel (Point p, float notches)
+{
+    zoomAt (p, std::exp (notches * 0.21f));
+}
+
+bool BoardView::keyDown (unsigned vk, bool ctrl)
+{
+    switch (vk)
+    {
+        case VK_DELETE:
+        case VK_BACK:   deleteSelected(); return true;
+        case VK_ESCAPE: closeInspector(); pick ({}); return true;
+        case VK_RETURN:
+            if (selectedNote.empty() && selectedYarn < 0) return false;
+            openInspector();
+            return true;
+        case 'Z': if (! ctrl) return false; undoOnce(); return true;
+        case '0': if (! ctrl) return false; fitAll(); return true;
+        case 'F': if (ctrl) return false; fitAll(); return true;
+        case 'N': if (ctrl) return false; addNote (toBoard (lastMouse)); return true;
+        case 'P': if (ctrl) return false; addPhotos (toBoard (lastMouse)); return true;
+        case 'T': if (ctrl) return false; addTape (toBoard (lastMouse), {}); return true;
+        default:  return false;
+    }
+}
+
+void BoardView::dropFiles (Point p, const std::vector<fs::path>& files)
+{
+    pinFiles (toBoard (area.contains (p) ? p : area.centre()), files);
+}
+
+// Picking and editing
+
+void BoardView::pick (const std::wstring& id)
+{
+    selectedNote = id;
+    selectedYarn = -1;
+    if (panel.isVisible() && ! id.empty()) openInspector();
+    else if (id.empty()) panel.hide();
+    repaint();
+}
+
+void BoardView::pickYarn (int index)
+{
+    selectedNote.clear();
+    selectedYarn = index;
+    if (panel.isVisible()) openInspector();
+    repaint();
+}
+
+void BoardView::openInspector()
+{
+    editUndoPending = true;    // the first change made in the panel is one undo step
+    if (auto* n = board.find (selectedNote))
+    {
+        if (n->tape) panel.showTape (*n);
+        else panel.showNote (*n);
+    }
+    else if (auto* y = pickedYarn())
+    {
+        const auto* a = board.find (y->from);
+        const auto* b = board.find (y->to);
+        panel.showYarn (*y, a != nullptr ? a->title : y->from, b != nullptr ? b->title : y->to);
+    }
+    placeInspector();
+    repaint();
+}
+
+void BoardView::placeInspector()
+{
+    const float w = 330;
+    const float h = panel.isOneLine() ? 190 : std::min (620.0f, area.h - frame * 2 - 24);
+    panel.place ({ area.right() - w - frame - 12, area.y + frame + 12, w, h }, pixelsPerDip);
+}
+
+void BoardView::closeInspector()
+{
+    panel.hide();
+    repaint();
+}
+
+void BoardView::applyInspector()
+{
+    if (editUndoPending)
+    {
+        pushUndo();
+        editUndoPending = false;
+    }
+    if (auto* n = board.find (selectedNote))
+    {
+        if (n->tape)
+        {
+            n->text = panel.title();
+            n->colour = lastTapeColour = panel.colour();
+        }
+        else
+        {
+            n->title = panel.title();
+            n->text = panel.text();
+            n->links = panel.links();
+            n->colour = panel.colour();
+        }
+        const float centreX = n->pos.x + n->w * 0.5f;
+        layoutNote (*n);
+        n->pos.x = centreX - n->w * 0.5f;    // grow around the pin (or both ways along the tape)
+    }
+    else if (auto* y = pickedYarn())
+    {
+        y->label = panel.title();
+        y->colour = lastYarnColour = panel.colour();
+    }
+    changed();
+}
+
+void BoardView::addNote (Point b)
+{
+    pushUndo();
+    Note n;
+    n.id = board.freshId (L"note");
+    layoutNote (n);
+    n.pos = b - Point { n.w * 0.5f, 13 };
+    board.notes.push_back (n);
+    pick (n.id);
+    openInspector();
+    changed();
+}
+
+void BoardView::addPhotos (Point b)
+{
+    const auto files = photos::pick (window);
+    if (! files.empty()) pinFiles (b, files);
+}
+
+// Each picture is copied in beside the board and pinned as a photo; several
+// land in a row, the first centred where they were dropped.
+void BoardView::pinFiles (Point b, const std::vector<fs::path>& files)
+{
+    const auto folder = store.path().parent_path();
+    pushUndo();    // one undo takes them all off together
+    std::vector<Note> pinned;
+    for (auto& file : files)
+    {
+        Note n;
+        if (photos::isImage (file))
+        {
+            n.photo = photos::bringIn (file, store.path());
+            if (n.photo.empty()) continue;    // couldn't copy it
+            n.photoFile = (folder / n.photo).lexically_normal();
+        }
+        else
+        {
+            n.title = file.filename().wstring();
+            std::error_code ec;
+            const auto inside = fs::weakly_canonical (file, ec).lexically_relative (fs::weakly_canonical (folder, ec));
+            n.links.push_back (! inside.empty() && *inside.begin() != L".." ? inside.generic_wstring() : file.wstring());
+        }
+        n.id = board.freshId (file.stem().wstring());
+        layoutNote (n);
+        n.pos = pinned.empty() ? b - Point { n.w * 0.5f, 13 }
+                               : Point { pinned.back().pos.x + pinned.back().w + 24, b.y - 13 };
+        board.notes.push_back (n);    // pushed one by one so freshId sees the ones before
+        pinned.push_back (n);
+    }
+    if (pinned.empty()) { undo.pop_back(); return; }
+
+    pick (pinned.back().id);
+    changed();
+}
+
+void BoardView::setPhoto (const std::wstring& id, const fs::path& file)
+{
+    auto* n = board.find (id);
+    if (n == nullptr) return;
+
+    std::wstring photo;
+    if (! file.empty())
+    {
+        photo = photos::bringIn (file, store.path());
+        if (photo.empty()) return;
+    }
+    pushUndo();
+    n = board.find (id);
+    n->photo = photo;
+    n->photoFile = photo.empty() ? fs::path() : (store.path().parent_path() / photo).lexically_normal();
+    const float centreX = n->pos.x + n->w * 0.5f;
+    layoutNote (*n);
+    n->pos.x = centreX - n->w * 0.5f;    // keep the pin where it was
+    changed();
+}
+
+void BoardView::setPhotoSize (const std::wstring& id, const std::wstring& size)
+{
+    auto* n = board.find (id);
+    if (n == nullptr || n->photoSize == size) return;
+    pushUndo();
+    n = board.find (id);
+    n->photoSize = size;
+    const float centreX = n->pos.x + n->w * 0.5f;
+    layoutNote (*n);
+    n->pos.x = centreX - n->w * 0.5f;    // grows and shrinks around the pin
+    changed();
+}
+
+void BoardView::addTape (Point b, const std::wstring& onCard)
+{
+    pushUndo();
+    Note t;
+    t.tape = true;
+    t.id = board.freshId (L"tape");
+    t.colour = lastTapeColour;
+    layoutNote (t);
+    if (const auto* card = board.find (onCard))
+    {
+        // across the card's top edge, mostly above it, beside the pin
+        t.on = card->id;
+        t.pos = { card->pos.x + card->w * 0.5f - t.w * 0.5f, card->pos.y - t.h + 9 };
+    }
+    else
+    {
+        t.pos = b - Point { t.w * 0.5f, t.h * 0.5f };
+        stick (t);
+    }
+    board.notes.push_back (t);
+    pick (t.id);
+    openInspector();
+    changed();
+}
+
+// Tape belongs to the topmost card it overlaps, and rides along when that
+// card moves. Tape on bare cork belongs to nothing.
+void BoardView::stick (Note& tape)
+{
+    tape.on.clear();
+    const auto strip = tape.bounds().reduced (4);
+    for (auto n = board.notes.rbegin(); n != board.notes.rend(); ++n)
+        if (! n->tape && n->bounds().intersects (strip)) { tape.on = n->id; return; }
+}
+
+void BoardView::deleteSelected()
+{
+    if (auto* n = board.find (selectedNote))
+    {
+        pushUndo();
+        const auto id = n->id;
+        std::erase_if (board.yarns, [&] (const Yarn& y) { return y.from == id || y.to == id; });
+        std::erase_if (board.notes, [&] (const Note& t) { return t.id == id || (t.tape && t.on == id); });
+    }
+    else if (pickedYarn() != nullptr)
+    {
+        pushUndo();
+        board.yarns.erase (board.yarns.begin() + selectedYarn);
+    }
+    else return;
+
+    closeInspector();
+    pick ({});
+    changed();
+}
+
+void BoardView::undoOnce()
+{
+    if (undo.empty()) return;
+    board = std::move (undo.back());
+    undo.pop_back();
+    closeInspector();
+    pick ({});
+    changed();
+}
+
+void BoardView::pushUndo()
+{
+    undo.push_back (board);
+    if (undo.size() > 200) undo.erase (undo.begin());
+}
+
+void BoardView::changed()
+{
+    dirty = true;
+    dirtyAt = GetTickCount64();
+    repaint();
+}
+
+// The right-click menu
+
+void BoardView::showMenu (Point p, Point b)
+{
+    std::vector<PopupItem> items;
+    if (auto* n = noteAt (b))
+    {
+        pick (n->id);
+        items = n->tape ? tapeMenu (*n) : noteMenu (*n);
+    }
+    else if (auto y = yarnAt (b); y >= 0)
+    {
+        pickYarn (y);
+        items = yarnMenu (y);
+    }
+    else
+        items = corkMenu (b);
+
+    popup.open (std::move (items), p, area);
+    repaint();
+}
+
+std::vector<PopupItem> BoardView::noteMenu (const Note& n)
+{
+    const auto id = n.id;
+    std::vector<PopupItem> items;
+    items.push_back ({ L"edit", [this] { openInspector(); } });
+
+    PopupItem colours;
+    colours.swatches = cardColourNames;
+    colours.swatchColour = cardColour;
+    colours.currentSwatch = n.colour;
+    colours.pickSwatch = [this, id] (const std::wstring& c)
+    {
+        if (auto* note = board.find (id)) { pushUndo(); note->colour = c; changed(); }
+    };
+    items.push_back (std::move (colours));
+
+    if (n.photo.empty())
+        items.push_back ({ L"add a picture...", [this, id] {
+            if (auto files = photos::pick (window); ! files.empty()) setPhoto (id, files.front()); } });
+    else
+    {
+        const auto file = n.photoFile;
+        items.push_back ({ L"open picture", [file] {
+            if (fs::exists (file)) ShellExecuteW (nullptr, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL); } });
+        items.push_back ({ L"change picture...", [this, id] {
+            if (auto files = photos::pick (window); ! files.empty()) setPhoto (id, files.front()); } });
+        items.push_back ({ L"take picture off", [this, id] { setPhoto (id, {}); } });
+        items.push_back (PopupItem::separator());
+        for (auto& size : photoSizeNames)
+        {
+            PopupItem item { size, [this, id, size] { setPhotoSize (id, size); } };
+            item.ticked = n.photoSize == size;
+            items.push_back (std::move (item));
+        }
+    }
+
+    items.push_back ({ L"tape a label on", [this, id] { addTape ({}, id); } });
+
+    for (auto& l : n.links)
+        items.push_back ({ L"open " + linkLabel (l), [this, l] { openLink (l); } });
+    items.push_back (PopupItem::separator());
+    items.push_back ({ L"unpin (delete)", [this] { deleteSelected(); } });
+    return items;
+}
+
+std::vector<PopupItem> BoardView::yarnMenu (int index)
+{
+    std::vector<PopupItem> items;
+    items.push_back ({ L"label", [this] { openInspector(); } });
+
+    PopupItem colours;
+    colours.swatches = yarnColourNames;
+    colours.swatchColour = yarnColour;
+    colours.currentSwatch = board.yarns[(size_t) index].colour;
+    colours.pickSwatch = [this, index] (const std::wstring& c)
+    {
+        if (index < (int) board.yarns.size())
+        {
+            pushUndo();
+            board.yarns[(size_t) index].colour = lastYarnColour = c;
+            changed();
+        }
+    };
+    items.push_back (std::move (colours));
+    items.push_back ({ L"cut string", [this] { deleteSelected(); } });
+    return items;
+}
+
+std::vector<PopupItem> BoardView::tapeMenu (const Note& t)
+{
+    const auto id = t.id;
+    std::vector<PopupItem> items;
+    items.push_back ({ L"write on it", [this] { openInspector(); } });
+
+    PopupItem colours;
+    colours.swatches = tapeColourNames;
+    colours.swatchColour = tapeColour;
+    colours.currentSwatch = t.colour;
+    colours.pickSwatch = [this, id] (const std::wstring& c)
+    {
+        if (auto* tape = board.find (id)) { pushUndo(); tape->colour = lastTapeColour = c; changed(); }
+    };
+    items.push_back (std::move (colours));
+    items.push_back (PopupItem::separator());
+    items.push_back ({ L"peel off", [this] { deleteSelected(); } });
+    return items;
+}
+
+std::vector<PopupItem> BoardView::corkMenu (Point b)
+{
+    return {
+        { L"add note (N)", [this, b] { addNote (b); } },
+        { L"add photo... (P)", [this, b] { addPhotos (b); } },
+        { L"add tape (T)", [this, b] { addTape (b, {}); } },
+        { L"fit everything (F)", [this] { fitAll(); } },
+        { L"open board folder", [this] { showInExplorer (store.path()); } },
+    };
+}
+
+// Web links open in the browser. Anything else is a file or folder, relative
+// to the board's folder; programs and scripts are shown in Explorer, not run.
+void BoardView::openLink (const std::wstring& link) const
+{
+    const auto lower = str::lower (link);
+    if (str::startsWith (lower, L"http://") || str::startsWith (lower, L"https://") || str::startsWith (lower, L"www."))
+    {
+        const auto url = str::startsWith (lower, L"www.") ? L"https://" + link : link;
+        ShellExecuteW (nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return;
+    }
+    if (str::contains (link, L"://")) return;    // other schemes could launch anything
+
+    fs::path target (link);
+    if (target.is_relative()) target = store.path().parent_path() / target;
+    if (! fs::exists (target)) return;
+    if (runsSomething (target)) showInExplorer (target);
+    else ShellExecuteW (nullptr, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}

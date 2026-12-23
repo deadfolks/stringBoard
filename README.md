@@ -1,0 +1,125 @@
+# stringBoard
+
+A cork board for your desktop. Pin notes and photos, tie them together with
+red string, slap tape on them, and stand back like you've cracked the case.
+
+![stringBoard](docs/screenshot.png)
+
+Each board is a plain JSON file, and every save also writes a Markdown copy
+beside it, so a board is easy to read anywhere and easy to edit by hand or
+from a script. Change the JSON while the board is open and it reloads
+(once the edit panel is closed). Keys the app doesn't know about are kept
+when it saves, so you can add your own.
+
+## Using it
+
+| do this | to |
+|---|---|
+| double-click the cork (or press N) | pin a note |
+| drag pictures in from Explorer (or right-click > add photo, or P) | pin them as photos |
+| right-click a card > tape a label on (or right-click the cork, or T) | stick on a strip of tape and write on it |
+| double-click a note (or pick it and press Enter) | edit it |
+| drag a note's pin onto another note | tie a string |
+| click a string | pick it (double-click to label it) |
+| right-click anything | colours, links, pictures, delete |
+| drag the cork / mouse wheel | move / zoom |
+| F | fit everything on screen |
+| Delete or Backspace | unpin the note or cut the string |
+| Esc | close the edit panel |
+| Ctrl+Z | undo |
+
+Notes can carry links, one per line: web addresses open in the browser,
+anything else is treated as a file or folder (relative paths start from the
+board's folder). Links to programs or scripts are shown in Explorer rather
+than run, since a board might come from someone else.
+
+Any card can carry a picture. Dropped or picked pictures are copied into
+`photos/<board name>/` beside the board file (a picture already inside the
+board's folder is used where it is), so a board and its photos move together.
+A card with a picture shows it like a pinned photograph, with the title and
+text underneath as the caption; right-click it for small, medium or large.
+Files that aren't pictures become a note linking to them.
+
+Tape is torn off the roll and stuck on crooked, written on in marker. Tape
+that overlaps a card is stuck to it and moves with it; drag it off onto the
+cork and it's loose. Unpinning a card takes its tape with it.
+
+## Where boards live
+
+The first of these that applies:
+
+1. `stringBoard.exe --boards "D:\somewhere\boards"`
+2. a `boards` folder next to `stringBoard.exe`
+3. `Documents\stringBoard`
+
+There's an example board in [examples/](examples/).
+
+## The file format
+
+```json
+{
+  "board": "the last biscuit",
+  "notes": [
+    { "id": "dave", "title": "Dave", "text": "Crumbs in his beard.",
+      "links": [], "colour": "red", "x": 80, "y": 430 },
+    { "id": "crumbs", "title": "Exhibit A", "text": "",
+      "links": [], "colour": "paper", "photo": "photos/crumbs.jpg", "x": 340, "y": 430 }
+  ],
+  "tapes": [
+    { "id": "tape-dave", "text": "prime suspect", "colour": "red", "on": "dave", "x": 100, "y": 407 }
+  ],
+  "strings": [
+    { "from": "biscuit", "to": "dave", "label": "motive?", "colour": "red" }
+  ]
+}
+```
+
+- **notes**: `id` must be unique (strings use it). Card colours are `paper`,
+  `yellow`, `red`, `lavender` and `green`. Leave out `x`/`y` and the note gets
+  dealt onto a grid. `photo` is optional: a picture file, relative to the
+  board's folder (or a full path), and `photoSize` (`small`, `medium` or
+  `large`) is how big it shows, small if left out.
+- **tapes**: `text` is what's written on it. Colours are `masking` (the
+  default), `white`, `yellow`, `red`, `lavender` and `green`. `on` is the id of
+  the note it's stuck to (optional).
+- **strings**: `from` and `to` are note ids. `label` and `colour` are optional.
+  String colours are `red` (the default), `yellow`, `lavender`, `green`,
+  `black` and `white`.
+
+If the file has a mistake in it (or isn't a board at all), the app says so in
+the top bar and leaves the file alone. Changes made in the app meanwhile aren't
+saved. If something else edits the file while you're editing the same board,
+their version is kept beside it as `name.json.bak`.
+
+## Building
+
+Windows 10 (1703) or later, Visual Studio 2022 (C++ desktop workload) and CMake.
+
+```
+cmake -S . -B build
+cmake --build build --config Release
+```
+
+The exe lands in `build\Release\stringBoard.exe`. It uses only what ships with
+Windows (Direct2D, DirectWrite, WIC), so there's nothing else to install.
+
+To render a board to a PNG without opening a window:
+
+```
+stringBoard.exe --boards examples --board the-last-biscuit --shot board.png [--zoom 1.5]
+```
+
+## Fonts
+
+[Varela Round](https://fonts.google.com/specimen/Varela+Round) and
+[Fredoka](https://fonts.google.com/specimen/Fredoka), both under the SIL Open
+Font License, and [Permanent Marker](https://fonts.google.com/specimen/Permanent+Marker)
+under the Apache License 2.0 (see `fonts/`).
+
+## Licence
+
+MIT (see `LICENSE`).
+
+---
+
+Made by Dead Folks Studio.

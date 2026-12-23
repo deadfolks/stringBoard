@@ -1,0 +1,6 @@
+build/
+out/
+.vs/
+*.tmp
+boards/
+examples/*.md

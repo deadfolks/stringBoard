@@ -1,0 +1,153 @@
+{
+  "board": "the last biscuit",
+  "notes": [
+    {
+      "id": "biscuit",
+      "title": "The last biscuit",
+      "text": "Gone from the tin between 2 and 4 pm.\nCrumbs on the counter. No witnesses.",
+      "colour": "paper",
+      "x": 520,
+      "y": 300
+    },
+    {
+      "id": "timeline",
+      "title": "Kitchen timeline",
+      "text": "1:55  tin full (there's a photo)\n2:30  kettle on\n2:45  Gran arrives\n3:10  tin empty",
+      "colour": "yellow",
+      "x": 90,
+      "y": 60
+    },
+    {
+      "id": "receipt",
+      "title": "The receipt",
+      "text": "One packet, bought Monday.\nOne.",
+      "links": [
+        "https://en.wikipedia.org/wiki/Biscuit"
+      ],
+      "colour": "paper",
+      "x": 470,
+      "y": 40
+    },
+    {
+      "id": "cat",
+      "title": "The cat",
+      "text": "Asleep on the radiator all afternoon.\nAllegedly.",
+      "colour": "lavender",
+      "x": 950,
+      "y": 90
+    },
+    {
+      "id": "dave",
+      "title": "Dave",
+      "text": "Says he \"doesn't even like biscuits\".\nHas crumbs in his beard.",
+      "colour": "red",
+      "x": 80,
+      "y": 430
+    },
+    {
+      "id": "gran",
+      "title": "Gran",
+      "text": "Visited at 2:45.\nLeft with a suspiciously full handbag.",
+      "colour": "green",
+      "x": 1000,
+      "y": 430
+    },
+    {
+      "id": "crumbs",
+      "title": "Crumb trail",
+      "text": "From the counter to the back door, then nothing.",
+      "colour": "yellow",
+      "x": 430,
+      "y": 640
+    },
+    {
+      "id": "door",
+      "title": "Back door",
+      "text": "Left open at 3:00.\nThe wind, or an accomplice?",
+      "colour": "paper",
+      "x": 860,
+      "y": 720
+    }
+  ],
+  "tapes": [
+    {
+      "id": "tape-receipt",
+      "text": "EXHIBIT A",
+      "colour": "masking",
+      "on": "receipt",
+      "x": 495,
+      "y": 17
+    },
+    {
+      "id": "tape-dave",
+      "text": "prime suspect",
+      "colour": "red",
+      "on": "dave",
+      "x": 90,
+      "y": 407
+    },
+    {
+      "id": "tape-cat",
+      "text": "no alibi?",
+      "colour": "white",
+      "on": "cat",
+      "x": 980,
+      "y": 67
+    },
+    {
+      "id": "tape-who",
+      "text": "WHO ATE IT",
+      "colour": "yellow",
+      "x": 180,
+      "y": 330
+    }
+  ],
+  "strings": [
+    {
+      "from": "biscuit",
+      "to": "timeline",
+      "label": "when"
+    },
+    {
+      "from": "receipt",
+      "to": "biscuit"
+    },
+    {
+      "from": "biscuit",
+      "to": "dave",
+      "label": "motive?"
+    },
+    {
+      "from": "biscuit",
+      "to": "gran",
+      "label": "opportunity"
+    },
+    {
+      "from": "biscuit",
+      "to": "cat",
+      "label": "alibi",
+      "colour": "black"
+    },
+    {
+      "from": "crumbs",
+      "to": "biscuit"
+    },
+    {
+      "from": "crumbs",
+      "to": "door",
+      "label": "leads to"
+    },
+    {
+      "from": "door",
+      "to": "gran",
+      "label": "she left this way",
+      "colour": "yellow"
+    },
+    {
+      "from": "dave",
+      "to": "crumbs",
+      "label": "beard crumbs match?",
+      "colour": "lavender"
+    }
+  ]
+}
