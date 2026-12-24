@@ -159,4 +159,9 @@ MIT (see `LICENSE`).
 
 ---
 
-Made by Dead Folks Studio.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/deadfolks-logo-light.png">
+    <img src="docs/deadfolks-logo-dark.png" alt="Dead Folks" width="180">
+  </picture>
+</p>
