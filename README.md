@@ -26,10 +26,12 @@ when it saves, so you can add your own.
 | click a string | pick it (double-click to label it) |
 | right-click a string | the tight / loose slider, colours, cut |
 | right-click anything | colours, links, pictures, delete |
+| Shift+drag on the cork (or Shift+click cards) | pick several, then drag one to move them all |
 | drag the cork / mouse wheel | move / zoom |
 | F | fit everything on screen |
-| Delete or Backspace | unpin the note or cut the string |
-| Esc | close the edit panel |
+| Delete or Backspace | unpin the picked notes or cut the string |
+| Esc | close the edit panel and let go of what's picked |
+| top bar: strings / sound | strings over the cards or tucked behind them; sounds on or off |
 | Ctrl+Z | undo |
 
 Notes can carry links, one per line: web addresses open in the browser,
@@ -42,17 +44,21 @@ Any card can carry a picture. Dropped or picked pictures are copied into
 board's folder is used where it is), so a board and its photos move together.
 A card with a picture shows it like a pinned photograph, with the title and
 text underneath as the caption; right-click it for small, medium or large.
-Files that aren't pictures become a note linking to them.
+Several pictures dropped at once land as a loose, overlapping pile, each a
+little crooked. Files that aren't pictures become a note linking to them.
 
 Tape is torn off the roll and stuck on crooked, written on in marker. Tape
 that overlaps a card is stuck to it and moves with it; drag it off onto the
 cork and it's loose. Unpinning a card takes its tape with it.
 
-Things make small sounds: a soft thud as a pin goes into the cork, a
-fibrous pull as you draw yarn off a pin, a low twang when it ties, a snip,
-tape tearing off the roll. They're all made in code when the app starts (no
-sound files), and the audio engine sleeps whenever nothing is playing.
-Right-click the cork > **sounds** turns them off.
+Things make small sounds, all real recordings (in `sounds/`, built into the
+exe): a thud as a pin goes into the cork, a slide while a card is dragged
+and a settle when it's put down, yarn pulled off a pin, a boing when it ties
+(higher the tighter the string, and plucked as you pull it tight or let it
+out), a snip, tape tearing and peeling, a marker squeak. Each has a few takes,
+played a little higher or lower each time so nothing repeats exactly. The
+audio engine sleeps whenever nothing is playing. **sound: on** in the top bar
+(or right-click the cork > **sounds**) turns them off.
 
 Any card can be drawn on with a marker: red, yellow (a highlighter),
 green, blue, black or white, all a little see-through so the picture shows
@@ -102,7 +108,8 @@ window. A JSON file that isn't a board opens read-only and is never written to.
   `yellow`, `red`, `lavender` and `green`. Leave out `x`/`y` and the note gets
   dealt onto a grid. `photo` is optional: a picture file, relative to the
   board's folder (or a full path), and `photoSize` (`small`, `medium` or
-  `large`) is how big it shows, small if left out. `ink` is what's been drawn
+  `large`) is how big it shows, small if left out. `tilt` (degrees) is how
+  crooked it hangs; left out, each card gets a small tilt of its own. `ink` is what's been drawn
   on it: a list of `{ "colour": "red", "points": "x,y x,y ..." }`, the points
   as fractions of the picture (or of the card, without one).
 - **tapes**: `text` is what's written on it. Colours are `masking` (the

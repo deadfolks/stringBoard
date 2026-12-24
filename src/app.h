@@ -47,6 +47,8 @@ private:
     Rect pickerBounds() const            { return { 12, 8, 240, 30 }; }
     Rect newBoardBounds() const          { return { 260, 8, 100, 30 }; }
     Rect fitBounds() const               { return { 368, 8, 60, 30 }; }
+    Rect stringsBounds() const           { return { 436, 8, 128, 30 }; }
+    Rect soundBounds() const             { return { 572, 8, 104, 30 }; }
 
     void refreshList();
     void open (const fs::path& file);

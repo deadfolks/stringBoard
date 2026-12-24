@@ -24,7 +24,11 @@ struct PopupItem
     float sliderValue = 0;
     std::wstring sliderLeft, sliderRight;
 
+    // A row that opens a small menu beside it (plain rows only), e.g. a photo's sizes.
+    std::vector<PopupItem> side;
+
     static PopupItem separator() { return {}; }
+    bool hasSide() const         { return ! side.empty(); }
     bool isSlider() const        { return slide != nullptr; }
     bool isSeparator() const     { return label.empty() && swatches.empty() && ! isSlider(); }
 };
@@ -33,7 +37,7 @@ class Popup
 {
 public:
     void open (std::vector<PopupItem> items, Point at, Rect within);
-    void close()                 { items.clear(); }
+    void close()                 { items.clear(); closeSide(); }
     bool isOpen() const          { return ! items.empty(); }
 
     void paint (Canvas& g) const;
@@ -49,6 +53,18 @@ private:
     std::vector<Rect> rows;
     Rect bounds;
     int hover = -1, sliding = -1;
+    Rect within;
+
+    // the menu open beside a row, if any
+    std::vector<PopupItem> sideItems;
+    std::vector<Rect> sideRows;
+    Rect sideBounds;
+    int sideOf = -1, sideHover = -1;
+
+    void openSide (int row);
+    void closeSide()             { sideItems.clear(); sideRows.clear(); sideBounds = {}; sideOf = sideHover = -1; }
+    int sideRowAt (Point p) const;
+    void paintRow (Canvas& g, const PopupItem& item, Rect r, bool lit) const;
 
     int rowAt (Point p) const;
     int swatchAt (int row, Point p) const;

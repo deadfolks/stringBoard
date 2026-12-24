@@ -4,6 +4,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <map>
 
@@ -192,5 +193,30 @@ namespace photos
     const wchar_t* filePatterns()
     {
         return L"*.jpg;*.jpeg;*.jpe;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.heif";
+    }
+
+    Landing scatter (int index, uint32_t dropSeed, uint32_t seed)
+    {
+        // 0..1, well mixed even for seeds that are next to each other
+        auto roll = [] (uint32_t s, uint32_t which)
+        {
+            uint32_t h = s + which * 0x9e3779b9u;
+            h = (h ^ (h >> 16)) * 0x85ebca6bu;
+            h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+            h ^= h >> 16;
+            return (float) (h >> 8) / 16777216.0f;
+        };
+
+        Landing l;
+        l.degrees = (1.5f + roll (seed, 1) * 4.0f) * (roll (seed, 2) < 0.5f ? -1.0f : 1.0f);
+        if (index > 0)
+        {
+            // each one turns well away from the last, so neighbours don't land on each other
+            const float angle = roll (dropSeed, 3) * 6.2832f + (float) index * 2.4f + (roll (seed, 4) - 0.5f);
+            // a big handful spreads out a little so the bottom ones still show an edge
+            const float reach = 18.0f + roll (seed, 5) * 22.0f + 6.0f * (float) (index > 3 ? index - 3 : 0);
+            l.offset = Point { std::cos (angle), std::sin (angle) } * reach;
+        }
+        return l;
     }
 }

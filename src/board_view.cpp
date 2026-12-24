@@ -13,6 +13,14 @@
 #include <optional>
 namespace
 {
+    // A tighter string rings higher: the loosest plays the tie as recorded, pulled tight it's a fifth up
+    // (user 12-23: loose = the pitch in DEAD, up as the slider goes to tight).
+    constexpr float tightestSemitones = 7;
+    float tiePitch (float slack)
+    {
+        return std::pow (2.0f, tightestSemitones * (1 - std::clamp (slack / maxSlack, 0.0f, 1.0f)) / 12.0f);
+    }
+
     // Links come from board files, which might come from anyone: a click
     // shouldn't be able to start a program.
     bool runsSomething (const fs::path& p)
@@ -66,6 +74,7 @@ void BoardView::load (const fs::path& file)
     layoutAll (board);
     undo.clear();
     selectedNote.clear();
+    group.clear();
     selectedYarn = -1;
     panel.hide();
     fitAll();
@@ -161,6 +170,13 @@ void BoardView::zoomAt (Point p, float factor)
     repaint();
 }
 
+void BoardView::setStringsInFront (bool front)
+{
+    yarnOnTop = front;
+    settings::set (L"stringsInFront", front);
+    repaint();
+}
+
 void BoardView::paint (Canvas& g)
 {
     const auto screen = g.transform();
@@ -170,31 +186,56 @@ void BoardView::paint (Canvas& g)
     g.pushClip (area);
     paintCork (g, area, boardToWindow);
 
-    // String runs behind the paper so the cards stay readable; pins and labels sit on top.
+    // String runs over the paper like on a real board, or behind it (top bar switch) so
+    // the cards stay readable; tape, pins and labels always sit on top.
     g.setTransform (boardToWindow * screen);
-    for (int i = 0; i < (int) board.yarns.size(); ++i)
+    auto strings = [&]
     {
-        auto& y = board.yarns[(size_t) i];
-        const auto* a = board.find (y.from);
-        const auto* b = board.find (y.to);
-        if (a == nullptr || b == nullptr || a->tape || b->tape) continue;
-        if (i == selectedYarn)
-            g.strokeSag (Sag::between (a->pin(), b->pin(), y.slack), palette::lavender.withAlpha (0.85f), 7);
-        paintString (g, a->pin(), b->pin(), yarnColour (y.colour), yarnSeed (y), false, y.slack);
-    }
+        for (int i = 0; i < (int) board.yarns.size(); ++i)
+        {
+            auto& y = board.yarns[(size_t) i];
+            const auto* a = board.find (y.from);
+            const auto* b = board.find (y.to);
+            if (a == nullptr || b == nullptr || a->tape || b->tape) continue;
+            if (i == selectedYarn)
+                g.strokeSag (Sag::between (a->pin(), b->pin(), y.slack), palette::lavender.withAlpha (0.85f), 7);
+            paintString (g, a->pin(), b->pin(), yarnColour (y.colour), yarnSeed (y), false, y.slack);
+        }
+    };
+    if (! yarnOnTop) strings();
     for (auto& n : board.notes)
-        if (! n.tape) paintCard (g, n, n.id == selectedNote);
+        if (! n.tape) paintCard (g, n, picked (n.id));
+    if (yarnOnTop) strings();
     for (auto& n : board.notes)
-        if (n.tape) paintTape (g, n, n.id == selectedNote);
+        if (n.tape) paintTape (g, n, picked (n.id));
     if (drag == Drag::yarn)
         if (auto* a = board.find (dragId))
             paintString (g, a->pin(), yarnEnd, yarnColour (lastYarnColour), 1, true);
-    for (auto& n : board.notes)
-        if (! n.tape) paintPin (g, n);
+    // pins go on top of the strings, except a pin a later card is lying over (piled photos)
+    for (size_t i = 0; i < board.notes.size(); ++i)
+    {
+        const auto& n = board.notes[i];
+        if (n.tape) continue;
+        const auto pin = n.pin();
+        const bool covered = std::any_of (board.notes.begin() + (std::ptrdiff_t) i + 1, board.notes.end(), [&] (const Note& above)
+        {
+            return ! above.tape && above.bounds().contains (straightened (above, pin));
+        });
+        if (! covered) paintPin (g, n);
+    }
     std::vector<Rect> labels;
     for (auto& y : board.yarns)
         paintTag (g, board, y, labels);
     g.setTransform (screen);
+
+    if (drag == Drag::box && moved)    // the selection box, drawn in window units so its edge stays thin
+    {
+        const auto a = boardToWindow.TransformPoint ({ boxStart.x, boxStart.y });
+        const auto c = boardToWindow.TransformPoint ({ boxEnd.x, boxEnd.y });
+        const Rect box { std::min (a.x, c.x), std::min (a.y, c.y), std::abs (c.x - a.x), std::abs (c.y - a.y) };
+        g.fill (box, palette::lavender.withAlpha (0.14f));
+        g.stroke (box, palette::lavender.withAlpha (0.9f), 1.5f);
+    }
 
     paintFrame (g, area, frame);
 
@@ -274,26 +315,44 @@ void BoardView::mouseDown (Point p, bool rightButton)
 
     if (rightButton) { showMenu (p, b); return; }
 
+    // shift: pick several (click a card to add or drop it, drag on the cork for a box)
+    if ((GetKeyState (VK_SHIFT) & 0x8000) != 0)
+    {
+        if (auto* n = noteAt (b)) { toggleInGroup (n->id); drag = Drag::none; return; }
+        drag = Drag::box;
+        boxStart = boxEnd = b;
+        return;
+    }
+
     if (auto* n = pinAt (b))
     {
         drag = Drag::yarn;
         dragId = n->id;
         yarnEnd = b;
-        sounds::play (sounds::Cue::pull);
+        sounds::moving (sounds::Cue::pull);
         return;
     }
     if (auto* n = noteAt (b))
     {
         const auto id = n->id;
-        pick (id);
+        const bool together = group.size() > 1 && picked (id);    // grabbed one of a group: they all go
+        if (! together) pick (id);
         drag = Drag::move;
         dragId = id;
         notePosAtStart = n->pos;
         carried.clear();
+        auto rides = [&] (const Note& t)    // moves along with the grabbed card
+        {
+            if (t.id == id) return false;
+            if (together && picked (t.id)) return true;
+            return t.tape && (t.on == id || (together && picked (t.on)));
+        };
         for (auto& t : board.notes)
-            if (t.tape && t.on == id) carried.push_back ({ t.id, t.pos });
+            if (rides (t)) carried.push_back ({ t.id, t.pos });
 
-        // the card you grab comes to the front
+        // the card you grab comes to the front (a group keeps its own stacking, all on top)
+        if (together)
+            std::stable_partition (board.notes.begin(), board.notes.end(), [this] (const Note& t) { return ! picked (t.id); });
         const auto i = (ptrdiff_t) board.indexOf (id);
         std::rotate (board.notes.begin() + i, board.notes.begin() + i + 1, board.notes.end());
         return;
@@ -320,7 +379,16 @@ void BoardView::mouseMove (Point p, bool leftHeld)
         {
             const auto box = inkFrame (*n);
             const auto s = straightened (*n, b);
-            n->ink.back().points.push_back ({ (s.x - box.x) / box.w, (s.y - box.y) / box.h });
+            const Point uv { (s.x - box.x) / box.w, (s.y - box.y) / box.h };
+            Point from = lastInkUV, to = uv;
+            if (clipToUnit (from, to))    // only the part of this move that's on the card
+            {
+                if (inkOffCard) n->ink.push_back ({ n->ink.back().colour, { from } });    // back on: a new line from the edge
+                n->ink.back().points.push_back (to);
+                sounds::moving (sounds::Cue::marker);
+            }
+            inkOffCard = uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1;
+            lastInkUV = uv;
             lastInk = b;
             repaint();
         }
@@ -343,12 +411,27 @@ void BoardView::mouseMove (Point p, bool leftHeld)
                     n->pos = notePosAtStart + (p - dragStart) / scale;
                     for (auto& [tapeId, start] : carried)
                         if (auto* t = board.find (tapeId)) t->pos = start + (p - dragStart) / scale;
+                    if (! n->tape)    // sliding over the cork, louder the faster it goes
+                    {
+                        const auto at = std::chrono::steady_clock::now();
+                        const float ms = std::max (1.0f, std::chrono::duration<float, std::milli> (at - lastMoveAt).count());
+                        const float speed = p.distanceTo (lastMovePoint) / ms;    // window DIPs per millisecond
+                        sounds::moving (sounds::Cue::move, std::clamp (speed / 1.2f, 0.2f, 1.0f));
+                        lastMoveAt = at;
+                        lastMovePoint = p;
+                    }
                 }
                 break;
             case Drag::yarn:
                 yarnEnd = toBoard (p);
+                sounds::moving (sounds::Cue::pull);    // yarn drawn out across the board
+                break;
+            case Drag::box:
+                boxEnd = toBoard (p);
+                cursorId = IDC_CROSS;
                 break;
             case Drag::none:
+            case Drag::ink:
                 break;
         }
         repaint();
@@ -367,6 +450,9 @@ void BoardView::mouseMove (Point p, bool leftHeld)
 void BoardView::mouseUp (Point p)
 {
     const auto b = toBoard (p);
+    sounds::stop (sounds::Cue::move);
+    sounds::stop (sounds::Cue::pull);
+    sounds::stop (sounds::Cue::marker);
     if (drag == Drag::ink)
         changed();
     else if (drag == Drag::yarn)
@@ -378,18 +464,30 @@ void BoardView::mouseUp (Point p)
             const auto to = target->id;
             pushUndo();
             board.yarns.push_back ({ dragId, to, {}, lastYarnColour });
-            sounds::play (sounds::Cue::tie);
+            sounds::play (sounds::Cue::tie, tiePitch (board.yarns.back().slack));
             changed();
         }
     }
+    else if (drag == Drag::box)
+    {
+        // everything the box touches; tape riding on a card in it comes along anyway
+        const Rect box { std::min (boxStart.x, boxEnd.x), std::min (boxStart.y, boxEnd.y),
+                         std::abs (boxEnd.x - boxStart.x), std::abs (boxEnd.y - boxStart.y) };
+        std::vector<std::wstring> ids;
+        if (moved)
+            for (auto& n : board.notes)
+                if (n.bounds().intersects (box)) ids.push_back (n.id);
+        pickGroup (std::move (ids));
+    }
     else if (drag == Drag::move && moved)
     {
-        if (auto* n = board.find (dragId); n != nullptr && n->tape) stick (*n);
-        else sounds::play (sounds::Cue::pin);    // pushed back into the cork
+        if (auto* n = board.find (dragId); n != nullptr && n->tape && carried.empty()) stick (*n);
+        else sounds::play (sounds::Cue::place);    // put back down on the cork
         changed();
     }
     else if (drag == Drag::move && ! secondClick)
     {
+        if (group.size() > 1) pick (dragId);    // a click on one of a group: just that one now
         // a click (not a drag, and not the second half of a double-click) on a link opens it
         if (auto* n = board.find (dragId))
             if (auto i = linkAt (*n, b); i >= 0)
@@ -456,15 +554,44 @@ void BoardView::dropFiles (Point p, const std::vector<fs::path>& files)
 void BoardView::pick (const std::wstring& id)
 {
     selectedNote = id;
+    group.clear();
     selectedYarn = -1;
     if (panel.isVisible() && ! id.empty()) openInspector();
     else if (id.empty()) panel.hide();
     repaint();
 }
 
+bool BoardView::picked (const std::wstring& id) const
+{
+    if (id.empty()) return false;
+    if (group.empty()) return id == selectedNote;
+    return std::find (group.begin(), group.end(), id) != group.end();
+}
+
+void BoardView::toggleInGroup (const std::wstring& id)
+{
+    auto ids = group;
+    if (ids.empty() && ! selectedNote.empty()) ids.push_back (selectedNote);
+    if (auto at = std::find (ids.begin(), ids.end(), id); at != ids.end()) ids.erase (at);
+    else ids.push_back (id);
+    pickGroup (std::move (ids));
+}
+
+void BoardView::pickGroup (std::vector<std::wstring> ids)
+{
+    if (ids.size() < 2) { pick (ids.empty() ? std::wstring() : ids.front()); return; }
+    selectedNote = ids.back();
+    group = std::move (ids);
+    selectedYarn = -1;
+    panel.hide();    // the inspector edits one card
+    sounds::play (sounds::Cue::click);
+    repaint();
+}
+
 void BoardView::pickYarn (int index)
 {
     selectedNote.clear();
+    group.clear();
     selectedYarn = index;
     if (panel.isVisible()) openInspector();
     repaint();
@@ -559,8 +686,9 @@ std::vector<fs::path> BoardView::askForPictures (bool several)
     return askForFiles (window, several ? L"Pin photos" : L"Pick a picture", L"Pictures", photos::filePatterns(), several);
 }
 
-// Each picture is copied in beside the board and pinned as a photo; several
-// land in a row, the first centred where they were dropped.
+// Each picture is copied in beside the board and pinned as a photo, a little
+// crooked. Several land in a loose pile: the first pinned where they were
+// dropped, the rest around it, later ones on top.
 void BoardView::pinFiles (Point b, const std::vector<fs::path>& files)
 {
     const auto folder = store.path().parent_path();
@@ -584,8 +712,10 @@ void BoardView::pinFiles (Point b, const std::vector<fs::path>& files)
         }
         n.id = board.freshId (file.stem().wstring());
         layoutNote (n);
-        n.pos = pinned.empty() ? b - Point { n.w * 0.5f, 13 }
-                               : Point { pinned.back().pos.x + pinned.back().w + 24, b.y - 13 };
+        const auto landing = photos::scatter ((int) pinned.size(), stableHash (pinned.empty() ? n.id : pinned.front().id),
+                                              stableHash (n.id));
+        n.pos = b - Point { n.w * 0.5f, 13 } + landing.offset;
+        if (! n.photo.empty()) n.extra.set ("tilt", std::round (landing.degrees * 10) / 10.0);    // saved with the note
         board.notes.push_back (n);    // pushed one by one so freshId sees the ones before
         pinned.push_back (n);
     }
@@ -693,7 +823,10 @@ bool BoardView::inkAt (Point b)
     pushUndo();    // one undo per line
     n = board.find (inkingOn);
     const auto box = inkFrame (*n);
-    n->ink.push_back ({ inkColourNow, { { (s.x - box.x) / box.w, (s.y - box.y) / box.h } } });
+    // a press just past the edge starts the line on the edge
+    lastInkUV = { std::clamp ((s.x - box.x) / box.w, 0.0f, 1.0f), std::clamp ((s.y - box.y) / box.h, 0.0f, 1.0f) };
+    inkOffCard = false;
+    n->ink.push_back ({ inkColourNow, { lastInkUV } });
     lastInk = b;
     drag = Drag::ink;
     repaint();
@@ -717,11 +850,19 @@ std::wstring BoardView::status() const
 
 void BoardView::deleteSelected()
 {
-    if (auto* n = board.find (selectedNote))
+    if (group.size() > 1)
+    {
+        pushUndo();
+        sounds::play (sounds::Cue::click);
+        const auto gone = [this] (const std::wstring& id) { return picked (id); };
+        std::erase_if (board.yarns, [&] (const Yarn& y) { return gone (y.from) || gone (y.to); });
+        std::erase_if (board.notes, [&] (const Note& t) { return gone (t.id) || (t.tape && gone (t.on)); });
+    }
+    else if (auto* n = board.find (selectedNote))
     {
         pushUndo();
         const auto id = n->id;
-        sounds::play (n->tape ? sounds::Cue::peel : sounds::Cue::pull);
+        sounds::play (n->tape ? sounds::Cue::peel : sounds::Cue::click);
         std::erase_if (board.yarns, [&] (const Yarn& y) { return y.from == id || y.to == id; });
         std::erase_if (board.notes, [&] (const Note& t) { return t.id == id || (t.tape && t.on == id); });
     }
@@ -811,12 +952,14 @@ std::vector<PopupItem> BoardView::noteMenu (const Note& n)
             if (auto files = askForPictures (false); ! files.empty()) setPhoto (id, files.front()); } });
         items.push_back ({ L"take picture off", [this, id] { setPhoto (id, {}); } });
         items.push_back (PopupItem::separator());
+        PopupItem sizes { L"size" };    // one row; the sizes open beside it
         for (auto& size : photoSizeNames)
         {
             PopupItem item { size, [this, id, size] { setPhotoSize (id, size); } };
             item.ticked = n.photoSize == size;
-            items.push_back (std::move (item));
+            sizes.side.push_back (std::move (item));
         }
+        items.push_back (std::move (sizes));
     }
 
     items.push_back ({ L"tape a label on", [this, id] { addTape ({}, id); } });
@@ -839,11 +982,17 @@ std::vector<PopupItem> BoardView::yarnMenu (int index)
     tightness.sliderLeft = L"tight";
     tightness.sliderRight = L"loose";
     tightness.sliderValue = board.yarns[(size_t) index].slack / maxSlack;
-    tightness.slide = [this, index, first = std::make_shared<bool> (true)] (float v)
+    tightness.slide = [this, index, first = std::make_shared<bool> (true), lastPluck = std::make_shared<ULONGLONG> (0)] (float v)
     {
         if (index >= (int) board.yarns.size()) return;
         if (*first) { pushUndo(); *first = false; }    // one undo for the whole slide
         board.yarns[(size_t) index].slack = v * maxSlack;
+        // the string plucked as it's tightened or let out, ringing higher the tighter it gets
+        if (const auto now = GetTickCount64(); now - *lastPluck >= 110)
+        {
+            sounds::replay (sounds::Cue::tie, tiePitch (v * maxSlack));
+            *lastPluck = now;
+        }
         changed();
     };
     items.push_back (std::move (tightness));

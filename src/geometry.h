@@ -83,3 +83,24 @@ struct Sag
         return best;
     }
 };
+
+// Cuts the line a-b down to the part inside the unit square (0..1 both ways),
+// where marker lines live on a card. False when none of it is inside.
+inline bool clipToUnit (Point& a, Point& b)
+{
+    float t0 = 0, t1 = 1;
+    const float dx = b.x - a.x, dy = b.y - a.y;
+    const float p[] { -dx, dx, -dy, dy }, q[] { a.x, 1 - a.x, a.y, 1 - a.y };
+    for (int i = 0; i < 4; ++i)
+    {
+        if (p[i] == 0) { if (q[i] < 0) return false; continue; }
+        const float t = q[i] / p[i];
+        if (p[i] < 0) t0 = std::max (t0, t);
+        else          t1 = std::min (t1, t);
+        if (t0 > t1) return false;
+    }
+    const Point s = a;
+    a = { s.x + dx * t0, s.y + dy * t0 };
+    b = { s.x + dx * t1, s.y + dy * t1 };
+    return true;
+}

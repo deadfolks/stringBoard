@@ -5,6 +5,7 @@ IDI_APP         ICON    "../design/stringboard.ico"
 IDR_FONT_BODY   RCDATA  "../fonts/VarelaRound.ttf"
 IDR_FONT_TITLE  RCDATA  "../fonts/Fredoka.ttf"
 IDR_FONT_MARKER RCDATA  "../fonts/PermanentMarker.ttf"
+#include "sounds.rc"
 
 1 RT_MANIFEST "app.manifest"
 

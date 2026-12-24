@@ -1,6 +1,7 @@
 #include "app.h"
 #include "file_dialog.h"
 #include "paint.h"
+#include "sounds.h"
 #include "str.h"
 
 #include <commctrl.h>
@@ -192,8 +193,11 @@ void App::paint (Canvas& g)
     g.text (L"\u25be", fonts::body (20), palette::white, { picker.right() - 26, picker.y, 20, picker.h }, Align::centre);
     barButton (g, newBoardBounds(), L"+ new board", fonts::body (14), Align::centre);
     barButton (g, fitBounds(), L"fit", fonts::body (14), Align::centre);
+    barButton (g, stringsBounds(), view.stringsInFront() ? L"strings: in front" : L"strings: behind", fonts::body (14), Align::centre);
+    barButton (g, soundBounds(), sounds::on() ? L"sound: on" : L"sound: off", fonts::body (14), Align::centre);
 
-    const Rect right { 470, 0, std::max (0.0f, width - 470 - 14), barHeight };
+    const float rightX = soundBounds().right() + 16;
+    const Rect right { rightX, 0, std::max (0.0f, width - rightX - 14), barHeight };
     if (! view.problem().empty())
         g.text (view.problem(), fonts::body (13), palette::yellow, right, Align::centreRight);
     else if (const auto status = view.status(); ! status.empty())
@@ -213,9 +217,13 @@ void App::mouseDown (Point p, bool rightButton)
     if (p.y < barHeight)
     {
         if (rightButton) return;
+        for (const auto& r : { pickerBounds(), newBoardBounds(), fitBounds(), stringsBounds(), soundBounds() })
+            if (r.contains (p)) sounds::play (sounds::Cue::click);    // (sound: off says nothing, it's off)
         if (pickerBounds().contains (p))        showBoardList();
         else if (newBoardBounds().contains (p)) startNaming();
         else if (fitBounds().contains (p))      view.fitAll();
+        else if (stringsBounds().contains (p))  view.setStringsInFront (! view.stringsInFront());
+        else if (soundBounds().contains (p))    { sounds::setOn (! sounds::on()); repaint(); }
         return;
     }
     view.mouseDown (p, rightButton);

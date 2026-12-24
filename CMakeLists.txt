@@ -22,6 +22,7 @@ add_executable(stringBoard WIN32
     src/photos.cpp
     src/popup.cpp
     src/screenshot.cpp
+    src/settings.cpp
     src/sounds.cpp
     src/str.cpp
     src/app.rc)

@@ -23,6 +23,7 @@ namespace
 {
     const wchar_t* windowClass = L"DeadFolks.stringBoard";
     constexpr ULONG_PTR openBoardMessage = 0x5342;    // WM_COPYDATA tag: "open this board file"
+    constexpr UINT_PTR soundTimer = 2;                // fast, only while a drag holds a sound (timer 1 is the slow one)
     constexpr float startWidth = 1400, startHeight = 900, minWidth = 700, minHeight = 450;
 
     struct Options
@@ -146,7 +147,10 @@ namespace
                 case WM_LBUTTONDBLCLK: SetCapture (hwnd); app->doubleClick (dips (lp)); return 0;
                 case WM_RBUTTONDOWN:   app->mouseDown (dips (lp), true); return 0;
                 case WM_LBUTTONUP:     ReleaseCapture(); app->mouseUp (dips (lp)); return 0;
-                case WM_MOUSEMOVE:     app->mouseMove (dips (lp), (wp & MK_LBUTTON) != 0); return 0;
+                case WM_MOUSEMOVE:
+                    app->mouseMove (dips (lp), (wp & MK_LBUTTON) != 0);
+                    if (wp & MK_LBUTTON) SetTimer (hwnd, soundTimer, 40, nullptr);    // a drag may be holding a sound
+                    return 0;
                 case WM_MOUSEWHEEL:
                 {
                     POINT p { GET_X_LPARAM (lp), GET_Y_LPARAM (lp) };    // screen pixels, unlike the others
@@ -194,6 +198,11 @@ namespace
                     return 0;
                 }
                 case WM_TIMER:
+                    if (wp == soundTimer)
+                    {
+                        if (! sounds::tick()) KillTimer (hwnd, soundTimer);    // nothing held: back to the slow tick
+                        return 0;
+                    }
                     app->tick();
                     sounds::tick();
                     return 0;

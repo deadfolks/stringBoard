@@ -115,6 +115,7 @@ static const char* formatNote =
     "links (URLs or file paths), colour (paper/yellow/red/lavender/green), x/y (top-left on the board), "
     "photo optional (an image file, relative to this file's folder; the card shows it like a pinned photograph), "
     "photoSize optional (small/medium/large, small if left out), "
+    "tilt optional (degrees the card hangs crooked, + = clockwise; a small tilt from its id if left out), "
     "ink optional (marker lines drawn on it: colour red/yellow/green/blue/black/white, points = \"x,y x,y ...\" "
     "as fractions of the picture, or of the card without one). "
     "tapes: id, text (what's written on it), colour (masking/white/yellow/red/lavender/green), "

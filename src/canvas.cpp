@@ -363,8 +363,45 @@ void Canvas::wrappedText (const std::wstring& s, Font f, Colour c, Rect r)
         rt.DrawTextLayout (pointF ({ r.x, r.y }), l.Get(), brush (c));
 }
 
+void Canvas::gloss (Rect r)
+{
+    if (shine == nullptr)
+    {
+        // Over a unit square, stretched to each card. A little shade either side,
+        // or a white shine wouldn't show on a white border.
+        const D2D1_GRADIENT_STOP stops[] {
+            { 0.00f, { 0, 0, 0, 0.0f } },  { 0.20f, { 1, 1, 1, 0.0f } },  { 0.30f, { 1, 1, 1, 0.65f } },
+            { 0.42f, { 1, 1, 1, 0.0f } },  { 0.55f, { 0, 0, 0, 0.045f } }, { 1.00f, { 0, 0, 0, 0.075f } } };
+        ComPtr<ID2D1GradientStopCollection> collection;
+        if (FAILED (rt.CreateGradientStopCollection (stops, 6, &collection))
+            || FAILED (rt.CreateLinearGradientBrush ({ { 0, 0 }, { 1, 1 } }, collection.Get(), &shine)))
+            return;
+    }
+    shine->SetTransform (D2D1::Matrix3x2F::Scale (r.w, r.h) * D2D1::Matrix3x2F::Translation (r.x, r.y));
+    rt.FillRectangle (rectF (r), shine.Get());
+}
+
 void Canvas::fillPattern (Rect area, const std::string& name, const std::function<Tile()>& makeTile,
                           const D2D1::Matrix3x2F& placement)
+{
+    if (auto* b = pattern (name, makeTile))
+    {
+        b->SetTransform (placement);
+        rt.FillRectangle (rectF (area), b);
+    }
+}
+
+void Canvas::fillPolygonPattern (const std::vector<Point>& points, const std::string& name,
+                                 const std::function<Tile()>& makeTile, const D2D1::Matrix3x2F& placement)
+{
+    auto* b = pattern (name, makeTile);
+    auto path = polygon (points);
+    if (b == nullptr || path == nullptr) return;
+    b->SetTransform (placement);
+    rt.FillGeometry (path.Get(), b);
+}
+
+ID2D1BitmapBrush* Canvas::pattern (const std::string& name, const std::function<Tile()>& makeTile)
 {
     auto& slot = patterns[name];
     if (slot == nullptr)
@@ -380,10 +417,9 @@ void Canvas::fillPattern (Rect area, const std::string& name, const std::functio
                                              D2D1::BitmapBrushProperties (D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP,
                                                                           D2D1_BITMAP_INTERPOLATION_MODE_LINEAR),
                                              &slot)))
-            return;
+            return nullptr;
     }
-    slot->SetTransform (placement);
-    rt.FillRectangle (rectF (area), slot.Get());
+    return slot.Get();
 }
 
 void Canvas::fillFrame (Rect outer, Rect inner, float radius, Colour top, Colour middle, Colour bottom)

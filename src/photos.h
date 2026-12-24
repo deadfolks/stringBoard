@@ -2,6 +2,9 @@
 // up) and copying them in beside the board.
 #pragma once
 
+#include "geometry.h"
+
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -33,4 +36,10 @@ namespace photos
 
     // For the open dialog: L"*.jpg;*.jpeg;..."
     const wchar_t* filePatterns();
+
+    // Where the index-th of a dropped handful lands: `offset` from where the
+    // first one does, and a few degrees of crookedness. The same seeds give the
+    // same answer; `dropSeed` is one per drop, `seed` one per picture.
+    struct Landing { Point offset; float degrees = 0; };
+    Landing scatter (int index, uint32_t dropSeed, uint32_t seed);
 }

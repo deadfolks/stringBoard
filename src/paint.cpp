@@ -34,8 +34,12 @@ namespace
 
     constexpr float radiansToDegrees = 57.29578f;
 
+    // In radians. Dropped pictures carry their own ("tilt", degrees, in the
+    // file); other cards get a slight one from their id.
     float tilt (const Note& n)
     {
+        if (auto* v = n.extra.find ("tilt"); v != nullptr && v->isNumber())
+            return std::clamp ((float) v->number, -15.0f, 15.0f) / radiansToDegrees;
         return ((float) (stableHash (n.id) % 1000) / 1000.0f - 0.5f) * 0.07f;
     }
 
@@ -321,6 +325,13 @@ void paintCard (Canvas& g, const Note& n, bool selected)
     const auto base = cardColour (n.colour);
     g.fillVertical (r, base.brighter (0.04f), base.darker (0.06f));
 
+    if (hasPhoto (n))    // glossy plastic; the picture goes over it, so it shows on the border
+    {
+        g.gloss (r);
+        g.stroke (r.reduced (0.5f), palette::black.withAlpha (0.10f), 1);
+        g.stroke (r.reduced (1.5f), palette::white.withAlpha (0.55f), 1);
+    }
+
     if (selected)
         g.stroke (r.expanded (0.75f), palette::lavender, 2.5f);
 
@@ -353,22 +364,63 @@ void paintCard (Canvas& g, const Note& n, bool selected)
         g.text (L"\u2197 " + linkLabel (n.links[i]), fonts::body (12.5f), palette::link,
                 n.linkRows[i].translated (r.x, r.y), Align::centreLeft);
 
-    // marker on top of everything on the card
+    // marker on top of everything on the card, cut off at the edge of the picture
+    // (older boards can hold lines drawn past it)
     const auto frame = inkFrame (n);
+    auto onCard = [] (Point p) { return p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1; };
     for (auto& line : n.ink)
     {
-        std::vector<Point> points;
-        points.reserve (line.points.size());
-        for (auto& p : line.points)
-            points.push_back ({ frame.x + p.x * frame.w, frame.y + p.y * frame.h });
-        g.strokeLines (points, inkColour (line.colour), markerWidth);
+        const auto col = inkColour (line.colour);
+        std::vector<Point> run;
+        auto flush = [&]
+        {
+            if (run.size() > 1) g.strokeLines (run, col, markerWidth);
+            run.clear();
+        };
+        auto toBoard = [&] (Point p) { return Point { frame.x + p.x * frame.w, frame.y + p.y * frame.h }; };
+        if (line.points.size() == 1 && onCard (line.points[0]))
+            g.strokeLines ({ toBoard (line.points[0]) }, col, markerWidth);    // a dot, as before
+        for (size_t i = 1; i < line.points.size(); ++i)
+        {
+            Point a = line.points[i - 1], b = line.points[i];
+            if (! clipToUnit (a, b)) { flush(); continue; }
+            if (run.empty() || a.x != line.points[i - 1].x || a.y != line.points[i - 1].y)
+            {
+                flush();
+                run.push_back (toBoard (a));
+            }
+            run.push_back (toBoard (b));
+            if (b.x != line.points[i].x || b.y != line.points[i].y) flush();    // left the picture here
+        }
+        flush();
     }
 
     g.setTransform (outer);
 }
 
+// The paper of the tape, seen close: short fibres running every which way but
+// mostly up and down (the crepe), light and dark, all very faint. Made once.
+static Canvas::Tile makeFibres()
+{
+    constexpr int size = 128;
+    Canvas::Tile tile { size, size, std::vector<uint32_t> ((size_t) size * size, 0) };
+    Random r (11);
+    for (int k = 0; k < 1100; ++k)
+    {
+        const bool light = r.nextBool();
+        const uint32_t a = light ? 12 + r.next() % 40 : 10 + r.next() % 18;
+        const uint32_t pixel = light ? a << 24 | a << 16 | a << 8 | a : a << 24;    // premultiplied white or black
+        float x = r.nextFloat() * size, y = r.nextFloat() * size;
+        const float dx = (r.nextFloat() - 0.5f) * 0.7f;
+        for (int i = 2 + (int) (r.next() % 7); i > 0; --i, x += dx, y += 1)
+            tile.argb[(size_t) (wrapped ((int) std::floor (y), size) * size + wrapped ((int) std::floor (x), size))] = pixel;
+    }
+    return tile;
+}
+
 // Torn off the roll by hand: put on crooked, ragged at both ends, thin
 // enough that what's under it shows a little, written on with a marker.
+// No two strips alike, but each one the same every time it's drawn.
 void paintTape (Canvas& g, const Note& t, bool selected)
 {
     const auto r = t.bounds();
@@ -377,13 +429,26 @@ void paintTape (Canvas& g, const Note& t, bool selected)
     const auto outer = g.transform();
     g.setTransform (D2D1::Matrix3x2F::Rotation (angle, { r.centre().x, r.centre().y }) * outer);
 
-    // the outline: straight top and bottom, a zigzag tear at each end
+    // The outline: top and bottom barely off straight, a tear at each end. Each
+    // end runs a bit long or short, on its own slant, in its own number of teeth.
     std::vector<Point> shape;
-    constexpr int teeth = 6;
-    for (int i = 0; i <= teeth; ++i)    // right end, top to bottom
-        shape.push_back ({ r.right() - rnd.nextFloat() * 5 - (i % 2) * 2.5f, r.y + r.h * (float) i / teeth });
-    for (int i = teeth; i >= 0; --i)    // left end, bottom to top
-        shape.push_back ({ r.x + rnd.nextFloat() * 5 + (i % 2) * 2.5f, r.y + r.h * (float) i / teeth });
+    const float thick = r.h + (rnd.nextFloat() - 0.5f) * 2.0f, top = r.centre().y - thick * 0.5f;
+    auto tear = [&] (float x, float inwards, bool downwards)
+    {
+        const float over = rnd.nextFloat() * 6 - 1.5f, slant = (rnd.nextFloat() - 0.5f) * 7;
+        const float ragged = 3 + rnd.nextFloat() * 4, bite = 1 + rnd.nextFloat() * 2.5f;
+        const int teeth = 4 + (int) (rnd.next() % 5);
+        for (int i = 0; i <= teeth; ++i)
+        {
+            const float t = (float) (downwards ? i : teeth - i) / (float) teeth;
+            const float in = rnd.nextFloat() * ragged + (float) (i % 2) * bite - over + (t - 0.5f) * slant;
+            shape.push_back ({ x + inwards * in, top + thick * t });
+        }
+    };
+    tear (r.right(), -1, true);
+    shape.push_back ({ r.x + r.w * (0.3f + rnd.nextFloat() * 0.4f), top + thick + (rnd.nextFloat() - 0.5f) * 1.6f });
+    tear (r.x, 1, false);
+    shape.push_back ({ r.x + r.w * (0.3f + rnd.nextFloat() * 0.4f), top + (rnd.nextFloat() - 0.5f) * 1.6f });
 
     std::vector<Point> shadow;
     for (auto& p : shape) shadow.push_back (p + Point { 1.5f, 2.5f });
@@ -391,13 +456,23 @@ void paintTape (Canvas& g, const Note& t, bool selected)
 
     const auto base = tapeColour (t.colour);
     g.fillPolygon (shape, base.withAlpha (0.88f));
-    for (int i = 1; i < 6; ++i)    // the crepe: faint lines along the strip
+    // the fibres, from a different part of the tile on each strip
+    const float slideX = rnd.nextFloat() * 128, slideY = rnd.nextFloat() * 128;
+    g.fillPolygonPattern (shape, "tape", makeFibres, D2D1::Matrix3x2F::Translation (r.x + slideX, r.y + slideY));
+    for (int i = 1; i < 4; ++i)    // the crepe: faint lines along the strip
     {
-        const float y = r.y + r.h * (float) i / 6 + (rnd.nextFloat() - 0.5f) * 2;
-        g.line ({ r.x + 6, y }, { r.right() - 6, y }, base.darker (0.25f).withAlpha (0.10f), 0.8f);
+        const float y = top + thick * ((float) i / 4 + (rnd.nextFloat() - 0.5f) * 0.14f);
+        g.line ({ r.x + 6, y }, { r.right() - 6, y + (rnd.nextFloat() - 0.5f) * 2 }, base.darker (0.25f).withAlpha (0.10f), 0.8f);
     }
-    g.line ({ r.x + 4, r.y + 0.5f }, { r.right() - 4, r.y + 0.5f }, palette::white.withAlpha (0.35f), 1);
-    g.line ({ r.x + 4, r.bottom() - 0.5f }, { r.right() - 4, r.bottom() - 0.5f }, palette::black.withAlpha (0.10f), 1);
+    if (rnd.nextFloat() < 0.5f)    // now and then a crease where it was smoothed down badly
+    {
+        const float x = r.x + r.w * (0.12f + rnd.nextFloat() * 0.76f), lean = (rnd.nextFloat() - 0.5f) * 18;
+        const Point a { x - lean * 0.5f, top + 1 }, b { x + lean * 0.5f, top + thick - 1 };
+        g.line (a, b, palette::white.withAlpha (0.28f), 1.2f);
+        g.line (a + Point { 1.4f, 0 }, b + Point { 1.4f, 0 }, palette::black.withAlpha (0.07f), 0.9f);
+    }
+    g.line ({ r.x + 6, top + 0.5f }, { r.right() - 6, top + 0.5f }, palette::white.withAlpha (0.35f), 1);
+    g.line ({ r.x + 6, top + thick - 0.5f }, { r.right() - 6, top + thick - 0.5f }, palette::black.withAlpha (0.10f), 1);
 
     if (selected)
         g.strokePolygon (shape, palette::lavender, 2.5f);
