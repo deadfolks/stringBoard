@@ -117,6 +117,7 @@ private:
     void pinFiles (Point b, const std::vector<fs::path>& files);    // pictures become photos, anything else a linked note
     void setPhoto (const std::wstring& id, const fs::path& file);   // empty file = take it off
     void setPhotoSize (const std::wstring& id, const std::wstring& size);
+    void setPhotoBorder (const std::wstring& id, bool framed);      // false = just the picture
     void addTape (Point b, const std::wstring& onCard);   // onCard: across that card's top edge
     void stick (Note& tape);                              // onto whichever card it now overlaps
     void startInking (const std::wstring& id);

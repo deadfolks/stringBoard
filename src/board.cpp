@@ -115,6 +115,7 @@ static const char* formatNote =
     "links (URLs or file paths), colour (paper/yellow/red/lavender/green), x/y (top-left on the board), "
     "photo optional (an image file, relative to this file's folder; the card shows it like a pinned photograph), "
     "photoSize optional (small/medium/large, small if left out), "
+    "border optional (false = just the picture: no white frame, no caption), "
     "tilt optional (degrees the card hangs crooked, + = clockwise; a small tilt from its id if left out), "
     "ink optional (marker lines drawn on it: colour red/yellow/green/blue/black/white, points = \"x,y x,y ...\" "
     "as fractions of the picture, or of the card without one). "
@@ -133,7 +134,7 @@ static void keepUnknown (const json::Value& from, json::Value& to, std::initiali
 
 static const std::initializer_list<const char*> rootKeys { "board", "_format", "notes", "tapes", "strings" },
     tapeKeys { "id", "text", "colour", "on", "x", "y" },
-    noteKeys { "id", "title", "text", "links", "colour", "photo", "photoSize", "ink", "x", "y" },
+    noteKeys { "id", "title", "text", "links", "colour", "photo", "photoSize", "border", "ink", "x", "y" },
     yarnKeys { "from", "to", "label", "colour", "slack" };
 
 json::Value Board::toJson() const
@@ -167,6 +168,7 @@ json::Value Board::toJson() const
         o.set ("colour", narrow (n.colour));
         if (! n.photo.empty()) o.set ("photo", narrow (n.photo));
         if (! n.photo.empty() && n.photoSize != L"small") o.set ("photoSize", narrow (n.photoSize));
+        if (! n.photo.empty() && ! n.border) o.set ("border", false);
         if (! n.ink.empty())
         {
             auto lines = json::Value::array();
@@ -248,6 +250,8 @@ bool Board::fromJson (const json::Value& root)
         if (const auto size = widen (o.text ("photoSize"));
             std::find (photoSizeNames.begin(), photoSizeNames.end(), size) != photoSizeNames.end())
             n.photoSize = size;
+        if (auto* b = o.find ("border"); b != nullptr && b->type == json::Value::Type::boolean)
+            n.border = b->boolean;
 
         auto* x = o.find ("x");
         auto* y = o.find ("y");

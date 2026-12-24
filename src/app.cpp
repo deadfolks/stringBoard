@@ -12,8 +12,22 @@
 
 namespace
 {
-    const wchar_t* hint = L"double-click: pin a note    drop pictures: photos    drag a pin: tie a string    "
-                          L"drag the cork: move    wheel: zoom    F: fit    del: unpin    ctrl+Z: undo";
+    // what the "?" button shows: do this, to
+    const std::pair<const wchar_t*, const wchar_t*> helpRows[] {
+        { L"double-click the cork, or N",       L"pin a note" },
+        { L"drag pictures in, or P",            L"pin photos" },
+        { L"drag a pin onto a card",            L"tie a string" },
+        { L"double-click a card, or Enter",     L"edit it" },
+        { L"right-click a card",                L"tape, marker, photo size, border, colours" },
+        { L"right-click a string",              L"tight / loose, colour, cut" },
+        { L"T",                                 L"tape at the mouse" },
+        { L"Shift+drag the cork, Shift+click",  L"pick several, drag one to move them all" },
+        { L"drag the cork, mouse wheel",        L"move around, zoom" },
+        { L"F",                                 L"fit everything on screen" },
+        { L"Delete",                            L"unpin, cut, peel" },
+        { L"Esc",                               L"let go, close panels" },
+        { L"Ctrl+Z",                            L"undo" },
+    };
 
     void barButton (Canvas& g, Rect r, const std::wstring& label, Font f, Align align)
     {
@@ -196,17 +210,44 @@ void App::paint (Canvas& g)
     barButton (g, stringsBounds(), view.stringsInFront() ? L"strings: in front" : L"strings: behind", fonts::body (14), Align::centre);
     barButton (g, soundBounds(), sounds::on() ? L"sound: on" : L"sound: off", fonts::body (14), Align::centre);
 
+    barButton (g, helpBounds(), L"?", fonts::title (17), Align::centre);
+
     const float rightX = soundBounds().right() + 16;
-    const Rect right { rightX, 0, std::max (0.0f, width - rightX - 14), barHeight };
+    const Rect right { rightX, 0, std::max (0.0f, helpBounds().x - rightX - 12), barHeight };
     if (! view.problem().empty())
         g.text (view.problem(), fonts::body (13), palette::yellow, right, Align::centreRight);
     else if (const auto status = view.status(); ! status.empty())
         g.text (status, fonts::body (13), palette::white, right, Align::centreRight);
-    else
-        g.text (hint, fonts::body (13), palette::white.withAlpha (0.55f), right, Align::centreRight);
 
     view.paint (g);
+    if (helpOpen) paintHelp (g);
     popup.paint (g);
+}
+
+void App::paintHelp (Canvas& g)
+{
+    const Rect board { 0, barHeight, width, height - barHeight };
+    g.fill (board, palette::black.withAlpha (0.4f));
+
+    constexpr float rowH = 27, pad = 26, titleH = 46;
+    const float w = std::min (560.0f, width - 24);
+    const float h = std::min (titleH + rowH * ((float) std::size (helpRows) + 1.4f) + pad * 2 - 10, board.h - 24);
+    const Rect card { (width - w) / 2, board.y + (board.h - h) / 2, w, h };
+    g.fillRounded (card, 8, palette::bar);
+    g.strokeRounded (card.reduced (0.5f), 8, palette::white.withAlpha (0.2f), 1);
+
+    g.text (L"how it works", fonts::title (20), palette::white, { card.x + pad, card.y + pad - 6, w - pad * 2, titleH - 10 }, Align::centreLeft);
+    const float split = card.x + pad + (w - pad * 2) * 0.47f;
+    float y = card.y + pad + titleH - 10;
+    for (const auto& [doThis, to] : helpRows)
+    {
+        if (y + rowH > card.bottom() - pad - rowH + 6) break;    // a short window: as many as fit above the last line
+        g.text (doThis, fonts::body (14), palette::white.withAlpha (0.6f), { card.x + pad, y, split - card.x - pad - 10, rowH }, Align::centreLeft);
+        g.text (to, fonts::body (14), palette::white, { split, y, card.right() - pad - split, rowH }, Align::centreLeft);
+        y += rowH;
+    }
+    g.text (L"the ? button or F1 opens this; any click or key puts it away", fonts::body (12), palette::white.withAlpha (0.4f),
+            { card.x + pad, card.bottom() - pad - rowH + 6, w - pad * 2, rowH }, Align::centreLeft);
 }
 
 void App::mouseDown (Point p, bool rightButton)
@@ -214,12 +255,19 @@ void App::mouseDown (Point p, bool rightButton)
     if (popup.mouseDown (p)) { repaint(); return; }
     if (window != nullptr) SetFocus (window);
 
+    if (helpOpen && ! helpBounds().contains (p))    // any click puts the help card away
+    {
+        helpOpen = false;
+        repaint();
+        return;
+    }
     if (p.y < barHeight)
     {
         if (rightButton) return;
-        for (const auto& r : { pickerBounds(), newBoardBounds(), fitBounds(), stringsBounds(), soundBounds() })
+        for (const auto& r : { pickerBounds(), newBoardBounds(), fitBounds(), stringsBounds(), soundBounds(), helpBounds() })
             if (r.contains (p)) sounds::play (sounds::Cue::click);    // (sound: off says nothing, it's off)
-        if (pickerBounds().contains (p))        showBoardList();
+        if (helpBounds().contains (p))          { helpOpen = ! helpOpen; repaint(); }
+        else if (pickerBounds().contains (p))   showBoardList();
         else if (newBoardBounds().contains (p)) startNaming();
         else if (fitBounds().contains (p))      view.fitAll();
         else if (stringsBounds().contains (p))  view.setStringsInFront (! view.stringsInFront());
@@ -232,6 +280,7 @@ void App::mouseDown (Point p, bool rightButton)
 void App::doubleClick (Point p)
 {
     if (p.y < barHeight || popup.isOpen()) return;
+    if (helpOpen) { mouseDown (p, false); return; }
     mouseDown (p, false);
     view.doubleClick (p);
 }
@@ -244,6 +293,7 @@ void App::mouseMove (Point p, bool leftHeld)
         repaint();
         return;
     }
+    if (helpOpen) return;
     view.mouseMove (p, leftHeld);
 }
 
@@ -255,12 +305,19 @@ void App::mouseUp (Point p)
 
 void App::wheel (Point p, float notches)
 {
-    if (! popup.isOpen()) view.wheel (p, notches);
+    if (! popup.isOpen() && ! helpOpen) view.wheel (p, notches);
 }
 
 void App::keyDown (unsigned vk, bool ctrl)
 {
     if (popup.keyDown (vk)) { repaint(); return; }
+    if (vk == VK_F1) { helpOpen = ! helpOpen; repaint(); return; }
+    if (helpOpen)    // any key puts the help card away
+    {
+        helpOpen = false;
+        repaint();
+        return;
+    }
     view.keyDown (vk, ctrl);
 }
 

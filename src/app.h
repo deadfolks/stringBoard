@@ -1,5 +1,5 @@
-// Everything inside the window: the top bar (board picker, new board, fit)
-// and the board below it.
+// Everything inside the window: the top bar (board picker, new board, fit,
+// strings, sound, help) and the board below it.
 #pragma once
 
 #include "board_view.h"
@@ -49,6 +49,10 @@ private:
     Rect fitBounds() const               { return { 368, 8, 60, 30 }; }
     Rect stringsBounds() const           { return { 436, 8, 128, 30 }; }
     Rect soundBounds() const             { return { 572, 8, 104, 30 }; }
+    Rect helpBounds() const              { return { width - 42, 8, 30, 30 }; }
+    bool helpOpen = false;               // the "?" card listing what does what
+
+    void paintHelp (Canvas& g);
 
     void refreshList();
     void open (const fs::path& file);

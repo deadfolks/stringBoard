@@ -760,6 +760,19 @@ void BoardView::setPhotoSize (const std::wstring& id, const std::wstring& size)
     changed();
 }
 
+void BoardView::setPhotoBorder (const std::wstring& id, bool framed)
+{
+    auto* n = board.find (id);
+    if (n == nullptr || n->border == framed) return;
+    pushUndo();
+    n = board.find (id);
+    n->border = framed;
+    const float centreX = n->pos.x + n->w * 0.5f;
+    layoutNote (*n);
+    n->pos.x = centreX - n->w * 0.5f;    // around the pin, like a resize
+    changed();
+}
+
 void BoardView::addTape (Point b, const std::wstring& onCard)
 {
     pushUndo();
@@ -960,6 +973,12 @@ std::vector<PopupItem> BoardView::noteMenu (const Note& n)
             sizes.side.push_back (std::move (item));
         }
         items.push_back (std::move (sizes));
+        for (const bool framed : { true, false })    // one or the other, ticked like a radio button
+        {
+            PopupItem item { framed ? L"border" : L"no border", [this, id, framed] { setPhotoBorder (id, framed); } };
+            item.ticked = n.border == framed;
+            items.push_back (std::move (item));
+        }
     }
 
     items.push_back ({ L"tape a label on", [this, id] { addTape ({}, id); } });

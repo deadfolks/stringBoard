@@ -30,6 +30,7 @@ struct Note
     std::vector<std::wstring> links;
     std::wstring photo;  // a picture on the card, as the file has it: relative to the board's folder, or a full path
     std::wstring photoSize = L"small";   // small / medium / large
+    bool border = true;                  // a photo's white frame and caption; false = just the picture
     std::vector<Ink> ink;                // drawn on it with markers
     Point pos;      // top-left on the board
     json::Value extra;   // keys this version doesn't know, kept so saving doesn't lose them

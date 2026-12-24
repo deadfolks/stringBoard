@@ -32,6 +32,7 @@ when it saves, so you can add your own.
 | Delete or Backspace | unpin the picked notes or cut the string |
 | Esc | close the edit panel and let go of what's picked |
 | top bar: strings / sound | strings over the cards or tucked behind them; sounds on or off |
+| **?** in the top bar (or F1) | this list, in the app |
 | Ctrl+Z | undo |
 
 Notes can carry links, one per line: web addresses open in the browser,
@@ -43,7 +44,8 @@ Any card can carry a picture. Dropped or picked pictures are copied into
 `photos/<board name>/` beside the board file (a picture already inside the
 board's folder is used where it is), so a board and its photos move together.
 A card with a picture shows it like a pinned photograph, with the title and
-text underneath as the caption; right-click it for small, medium or large.
+text underneath as the caption; right-click it for small, medium or large,
+or **no border** to pin just the picture (the caption is kept, only hidden).
 Several pictures dropped at once land as a loose, overlapping pile, each a
 little crooked. Files that aren't pictures become a note linking to them.
 
@@ -108,7 +110,8 @@ window. A JSON file that isn't a board opens read-only and is never written to.
   `yellow`, `red`, `lavender` and `green`. Leave out `x`/`y` and the note gets
   dealt onto a grid. `photo` is optional: a picture file, relative to the
   board's folder (or a full path), and `photoSize` (`small`, `medium` or
-  `large`) is how big it shows, small if left out. `tilt` (degrees) is how
+  `large`) is how big it shows, small if left out; `"border": false` shows
+  just the picture, no frame or caption. `tilt` (degrees) is how
   crooked it hangs; left out, each card gets a small tilt of its own. `ink` is what's been drawn
   on it: a list of `{ "colour": "red", "points": "x,y x,y ..." }`, the points
   as fractions of the picture (or of the card, without one).

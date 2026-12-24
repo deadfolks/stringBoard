@@ -161,6 +161,16 @@ void layoutNote (Note& n)
             pw = std::max (40.0f, (float) px->first * k);
             ph = std::max (40.0f, (float) px->second * k);
         }
+        if (! n.border)    // just the picture: no frame, no caption (the words are kept, only not shown)
+        {
+            n.photoBox = { 0, 0, std::round (pw), std::round (ph) };
+            n.w = n.photoBox.w;
+            n.h = n.photoBox.h;
+            n.bodyTop = n.h;
+            n.titleH = n.textH = 0;
+            n.linkRows.clear();
+            return;
+        }
         n.photoBox = { photoBorder, photoBorder, std::round (pw), std::round (ph) };
         n.w = n.photoBox.w + photoBorder * 2;
         n.bodyTop = n.photoBox.bottom() + 8;
@@ -322,10 +332,11 @@ void paintCard (Canvas& g, const Note& n, bool selected)
     // shadow, then the paper, a touch darker towards the bottom
     g.fill (r.translated (3, 5), palette::black.withAlpha (0.18f));
     g.fill (r.translated (1, 2).expanded (1), palette::black.withAlpha (0.12f));
+    const bool framed = ! hasPhoto (n) || n.border;    // a borderless photo is only the print
     const auto base = cardColour (n.colour);
-    g.fillVertical (r, base.brighter (0.04f), base.darker (0.06f));
+    if (framed) g.fillVertical (r, base.brighter (0.04f), base.darker (0.06f));
 
-    if (hasPhoto (n))    // glossy plastic; the picture goes over it, so it shows on the border
+    if (hasPhoto (n) && framed)    // glossy plastic; the picture goes over it, so it shows on the border
     {
         g.gloss (r);
         g.stroke (r.reduced (0.5f), palette::black.withAlpha (0.10f), 1);
@@ -353,7 +364,7 @@ void paintCard (Canvas& g, const Note& n, bool selected)
     float y = r.y + n.bodyTop;
     if (n.title.empty() && n.titleH > 0)
         g.wrappedText (L"untitled", fonts::title (19), palette::ink.withAlpha (0.35f), { x, y, inner, n.titleH + 2 });
-    else if (! n.title.empty())
+    else if (! n.title.empty() && n.titleH > 0)    // (a borderless photo shows no caption)
         g.wrappedText (n.title, fonts::title (19), palette::ink, { x, y, inner, n.titleH + 2 });
     y += n.titleH;
 
