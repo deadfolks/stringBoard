@@ -1,69 +1,116 @@
-# stringBoard icon: a red pushpin with a strand of red yarn. Run: python make-icon.py
-import math
-from PIL import Image, ImageDraw, ImageFilter
-S = 2048                      # draw big, shrink for smooth edges
-k = S / 1024
-img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+# stringBoard icon (12-25): glassHouse's shape (rounded tile, thin rim, white letters with a dark ink edge, Chelsea
+# Market) but the tile is CORK: packed granules in warm tans, darker pits, a little grain, light from the top.
+# Inputs: design/icon/ChelseaMarket-Regular.ttf (+ OFL_ChelseaMarket.txt)
+# Writes: design/stringboard.ico (inside the exe via src/app.rc; rebuild after running this),
+#         design/stringboard_icon.png (1024 master)
+#   python design/make-icon.py [--preview sheet.png] [--seed N]
+# The old red pushpin icon and its script are in design/icon_drafts/ (r0_*).
+import argparse
+from pathlib import Path
 
-def P(x, y): return (x * k, y * k)
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-# yarn first (behind the pin): sags from the neck off to the right edge
-yarn = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-d = ImageDraw.Draw(yarn)
-pts = []
-x0, y0, x1, y1 = 470, 560, 1010, 600
-for i in range(81):
-    t = i / 80
-    x = x0 + (x1 - x0) * t
-    y = y0 + (y1 - y0) * t + 250 * math.sin(math.pi * t)
-    pts.append(P(x, y))
-d.line([(px + 10 * k, py + 16 * k) for px, py in pts], fill=(0, 0, 0, 90), width=int(30 * k), joint="curve")
-d.line(pts, fill=(160, 40, 6, 255), width=int(30 * k), joint="curve")
-d.line([(px, py - 5 * k) for px, py in pts], fill=(214, 82, 34, 255), width=int(10 * k), joint="curve")
-yarn = yarn.filter(ImageFilter.GaussianBlur(1.2 * k))
-img.alpha_composite(yarn)
+HERE = Path(__file__).resolve().parent
+SRC = HERE / 'icon'
+SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+S = 1024
 
-# soft shadow of the pin on the board
-sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-ds = ImageDraw.Draw(sh)
-ds.ellipse([*P(300, 760), *P(520, 860)], fill=(0, 0, 0, 120))
-ds.polygon([P(250, 860), P(330, 790), P(500, 700), P(560, 760)], fill=(0, 0, 0, 70))
-sh = sh.filter(ImageFilter.GaussianBlur(26 * k))
-img.alpha_composite(sh)
 
-# needle: head top-right, point bottom-left
-d = ImageDraw.Draw(img)
-d.line([P(470, 560), P(190, 880)], fill=(120, 124, 132, 255), width=int(30 * k))
-d.line([P(478, 552), P(200, 870)], fill=(225, 228, 234, 255), width=int(11 * k))
-d.polygon([P(190, 880), P(172, 910), P(206, 892)], fill=(120, 124, 132, 255))
+def cork(seed):
+    """Cork board: thousands of small irregular granules in mixed tans, packed tight, then pits and grain."""
+    rng = np.random.default_rng(seed)
+    img = Image.new('RGB', (S, S), (150, 102, 60))
+    d = ImageDraw.Draw(img)
+    tones = np.array([(196, 148, 96), (178, 128, 78), (160, 110, 64), (140, 94, 52), (210, 166, 114), (122, 80, 44)])
+    weights = np.array([.24, .26, .2, .14, .1, .06])
+    for count, lo, hi in ((5000, 16, 32), (14000, 8, 17), (22000, 3, 8)):     # big chunks, then filling, then crumbs
+        for _ in range(count):
+            x, y = rng.uniform(-20, S + 20, 2)
+            r = rng.uniform(lo, hi)
+            t = tones[rng.choice(len(tones), p=weights)] * rng.uniform(.9, 1.08)
+            pts = []
+            n = rng.integers(5, 9)
+            a0 = rng.uniform(0, 6.283)
+            for i in range(n):                                                  # lumpy polygon, not a circle
+                a = a0 + i * 6.283 / n
+                rr = r * rng.uniform(.6, 1.2)
+                pts.append((x + rr * np.cos(a), y + rr * np.sin(a) * rng.uniform(.7, 1.0)))
+            d.polygon(pts, fill=tuple(int(min(255, c)) for c in t))
+    for _ in range(2600):                                                       # pits between granules
+        x, y = rng.uniform(0, S, 2)
+        r = rng.uniform(1.5, 5)
+        d.ellipse((x - r, y - r * .8, x + r, y + r * .8), fill=(70, 42, 22))
+    img = img.filter(ImageFilter.GaussianBlur(.9))
+    a = np.asarray(img).astype(np.float32)
+    a += rng.normal(0, 7, (S, S, 1))                                            # fine grain
+    yy = np.linspace(0, 1, S)[:, None, None]
+    xx = np.linspace(-1, 1, S)[None, :, None]
+    a *= 1.08 - .2 * yy - .08 * xx * xx                                         # light from the top, darker corners
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA')
 
-# collar between needle and head
-d.polygon([P(430, 520), P(520, 610), P(580, 560), P(490, 470)], fill=(140, 34, 0, 255))
 
-# head: shaded sphere
-cx, cy, r = 630, 370, 230
-head = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-px = head.load()
-lx, ly, lz = -0.45, -0.6, 0.66
-n = math.sqrt(lx * lx + ly * ly + lz * lz); lx, ly, lz = lx / n, ly / n, lz / n
-R = r * k; CX = cx * k; CY = cy * k
-for yy in range(int(CY - R) - 2, int(CY + R) + 2):
-    for xx in range(int(CX - R) - 2, int(CX + R) + 2):
-        dx = (xx - CX) / R; dy = (yy - CY) / R
-        q = dx * dx + dy * dy
-        if q > 1: continue
-        dz = math.sqrt(1 - q)
-        diff = max(0.0, dx * lx + dy * ly + dz * lz)
-        spec = max(0.0, dz * 2 * (dx * lx + dy * ly + dz * lz) - lz) ** 28
-        base = (200, 58, 0)                       # DeadFolks red c83a00
-        shade = 0.32 + 0.78 * diff
-        c = [min(255, int(ch * shade + 255 * spec * 0.9)) for ch in base]
-        a = 255 if q < 0.985 else int(255 * (1 - q) / 0.015)
-        px[xx, yy] = (*c, a)
-img.alpha_composite(head)
+def tile(img):
+    """Same cut as glassHouse: rounded square, thin rim brighter at the top, plus a soft inner shade like a frame."""
+    m = Image.new('L', (S * 2, S * 2), 0)
+    ImageDraw.Draw(m).rounded_rectangle((48, 48, S * 2 - 48, S * 2 - 48), 380, fill=255)
+    t = m.resize((S, S), Image.LANCZOS)
+    inner = ImageChops.subtract(t, t.filter(ImageFilter.MinFilter(41)).filter(ImageFilter.GaussianBlur(22)))
+    sh = Image.new('RGBA', (S, S), (40, 22, 10, 0))
+    sh.putalpha(inner.point(lambda x: x * 110 // 255))
+    img = Image.alpha_composite(img, sh)
+    out = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    out.paste(img, (0, 0), t)
+    ring = ImageChops.subtract(t, t.filter(ImageFilter.MinFilter(9)))
+    grad = Image.linear_gradient('L').resize((S, S)).point(lambda x: 255 - x // 2)
+    rim = Image.new('RGBA', (S, S), (255, 240, 220, 0))
+    rim.putalpha(ImageChops.multiply(ring, grad).point(lambda x: x * 200 // 255))
+    return Image.alpha_composite(out, rim)
 
-out = img.resize((1024, 1024), Image.LANCZOS)
-out.save("stringboard_icon.png")
-out.save("stringboard.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-out.resize((256, 256), Image.LANCZOS).save("stringboard_icon_256.png")
-print("ok")
+
+def letters(img, text='sB', size_k=0.50, edge=14, shadow=170):
+    """White letters, dark ink edge, soft shadow: glassHouse's recipe, the ink a warm near-black for the cork."""
+    f = ImageFont.truetype(str(SRC / 'ChelseaMarket-Regular.ttf'), int(S * size_k))
+    bb = ImageDraw.Draw(Image.new('L', (S, S))).textbbox((0, 0), text, font=f)
+    x = (S - (bb[2] - bb[0])) / 2 - bb[0]
+    y = (S - (bb[3] - bb[1])) / 2 - bb[1]
+    m = Image.new('L', (S, S), 0)
+    ImageDraw.Draw(m).text((x, y), text, font=f, fill=255)
+    ring = m.filter(ImageFilter.MaxFilter(edge * 2 + 1))
+    sh = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    sh.putalpha(ImageChops.offset(ring, 0, 12).filter(ImageFilter.GaussianBlur(18)).point(lambda v: v * shadow // 255))
+    img = Image.alpha_composite(img, sh)
+    img.paste(Image.new('RGBA', (S, S), (0x1e, 0x12, 0x0c, 255)), (0, 0), ring)
+    img.paste(Image.new('RGBA', (S, S), (252, 250, 246, 255)), (0, 0), m)
+    return img
+
+
+def preview(big, path):
+    sheet = Image.new('RGBA', (620, 400), (0, 0, 0, 255))
+    for i, bg in enumerate([(0x1e, 0x1e, 0x1e, 255), (0xe4, 0xea, 0xf2, 255)]):
+        x = i * 310
+        sheet.paste(bg, (x, 0, x + 310, 400))
+        sheet.alpha_composite(big.resize((256, 256), Image.LANCZOS), (x + 27, 16))
+        xx = x + 22
+        for s in (64, 48, 32, 16):
+            sheet.alpha_composite(big.resize((s, s), Image.LANCZOS), (xx, 300 + (64 - s)))
+            xx += s + 14
+    sheet.save(path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--preview', help='also write a preview sheet here')
+    ap.add_argument('--seed', type=int, default=7)
+    a = ap.parse_args()
+    big = letters(tile(cork(a.seed)))
+    big.save(HERE / 'stringboard_icon.png')
+    frames = [big.resize((s, s), Image.LANCZOS) for s in SIZES]
+    frames[-1].save(HERE / 'stringboard.ico', sizes=[(s, s) for s in SIZES], append_images=frames[:-1])
+    if a.preview:
+        preview(big, a.preview)
+    print('made', HERE / 'stringboard.ico')
+
+
+if __name__ == '__main__':
+    main()
